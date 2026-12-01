@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Services/BrowserModel.cs" Link="BrowserModel.cs" />
+    <Compile Include="../../Services/BrowserProjection.cs" Link="BrowserProjection.cs" />
+    <Compile Include="../../Services/ServerQuery.cs" Link="ServerQuery.cs" />
+    <Compile Include="../../Services/Localization.cs" Link="Localization.cs" />
+    <None Include="../../lang/*.json" Link="lang/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../addon/panorama/layout/custom_game/servers_browser.xml" Link="servers_browser.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../addon/panorama/styles/custom_game/servers_browser.css" Link="servers_browser.css" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

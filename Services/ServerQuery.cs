@@ -11,6 +11,7 @@ public class ServerQuery(int timeoutMs, int cacheTtlSeconds)
     private readonly object _gate = new();
     private readonly Dictionary<(string Address, int Port), (long Timestamp, QueryResult Result)> _cache = new();
     private readonly Dictionary<(string Address, int Port), Task<QueryResult>> _pending = new();
+    private readonly SemaphoreSlim _connections = new(16);
 
     public Task<QueryResult> QueryAsync(string address, int port, CancellationToken token)
     {
@@ -37,7 +38,10 @@ public class ServerQuery(int timeoutMs, int cacheTtlSeconds)
     {
         try
         {
-            var result = await QueryA2SInfo(key.Address, key.Port, token).ConfigureAwait(false);
+            await _connections.WaitAsync(token).ConfigureAwait(false);
+            QueryResult result;
+            try { result = await QueryA2SInfo(key.Address, key.Port, token).ConfigureAwait(false); }
+            finally { _connections.Release(); }
             lock (_gate)
             {
                 if (_ttl > TimeSpan.Zero && !token.IsCancellationRequested)

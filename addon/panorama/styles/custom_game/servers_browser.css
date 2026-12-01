@@ -1,0 +1,107 @@
+/* Every dynamic string and class is scoped to one viewer. */
+.Outer { width: 100%; height: 100%; z-index: 99999; }
+.Overlay { width: 100%; height: 100%; background-color: #11181975; }
+.Switchable { visibility: collapse; }
+.Switchable.Show { visibility: visible; }
+Label { color: #f3f6f5; font-family: Arial; font-size: 19px; white-space: nowrap; text-overflow: ellipsis; }
+.Card { horizontal-align: center; vertical-align: center; flow-children: down; width: 920px; background-color: #191e20; border: 1px solid #57605b; border-radius: 16px; box-shadow: #080c0e99 0px 14px 54px 0px; }
+.Header { width: 100%; height: 128px; border-bottom: 1px solid #394345; background-image: url("s2r://panorama/images/map_icons/screenshots/1080p/de_mirage_png.vtex"); background-size: 100% auto; background-position: center; }
+.HeaderWash { width: 100%; height: 100%; background-color: gradient(linear, 0% 50%, 100% 50%, from(#202829), color-stop(0.52, #202829ed), to(#20282955)); }
+.Heading { vertical-align: center; margin-left: 32px; width: 780px; flow-children: down; }
+.Brand { font-weight: bold; color: #dcf8a0; letter-spacing: 2px; font-size: 16px; }
+.Title { width: 100%; font-size: 43px; font-weight: bold; text-overflow: shrink min(22px) ellipsis; }
+.Close, .Step { width: 42px; height: 42px; background-color: #202729; border: 1px solid #465052; border-radius: 7px; }
+.Close { horizontal-align: right; margin-right: 28px; margin-top: 21px; }
+.Close Label, .Step Label { align: center center; font-size: 25px; }
+.Screen { width: 100%; padding: 18px 26px; flow-children: down; }
+.Tabs { width: 100%; flow-children: right; padding: 4px; background-color: #111719; border-radius: 9px; margin-bottom: 8px; }
+.Tab { vertical-align: center; height: 36px; flow-children: right; padding: 0px 5px; margin-right: 2px; border: 1px solid #00000000; border-radius: 6px; }
+.Tab.Active, .Action.Active { background-color: #354234; border-color: #54644c; }
+.TabName, .TabCount { vertical-align: center; font-size: 15px; font-weight: bold; color: #c5cfcd; }
+.TabCount { margin-left: 6px; min-width: 22px; text-align: center; padding: 0px 4px; border-radius: 6px; color: #e3eae8; background-color: #344043; }
+.Tab.Active .TabName, .Action.Active Label { color: #dcf8a0; }
+.Tab.Active .TabCount { color: #25321b; background-color: #dcf8a0; }
+.Columns { width: 100%; height: 29px; padding-left: 8px; flow-children: right; }
+.Sort { vertical-align: center; }
+.ColumnText { color: #b3c0bd; font-size: 15px; font-weight: bold; }
+.Sort.Active Label { color: #dcf8a0; }
+.MapSort { width: 145px; }
+.NameSort { width: 525px; }
+.OnlineSort { width: 152px; }
+.ServerRow { width: 100%; height: 76px; margin-bottom: 6px; padding: 6px; flow-children: right; border: 1px solid #394345; border-radius: 9px; background-color: #242b2d; }
+.ServerRow:hover, .Action:hover, .Close:hover, .Step:hover, .Tab:hover { border-color: #99ad8c; }
+.Sort:hover Label { color: #ffffff; }
+.MapImage { background-position: center; background-repeat: no-repeat; background-color: #303b3c; }
+.Thumb { width: 129px; height: 60px; vertical-align: center; border-radius: 6px; background-size: 100% 100%; }
+.Names { width: 509px; margin-left: 16px; margin-right: 16px; vertical-align: center; flow-children: down; }
+.Name { width: 100%; font-size: 23px; font-weight: bold; }
+.MapName, .MutedText, .FactName, .Hint, .Page { color: #bbc8c4; }
+.MapName { width: 100%; font-size: 17px; }
+.Numbers { width: 138px; vertical-align: center; flow-children: down; }
+.Count { width: 100%; font-size: 21px; font-weight: bold; }
+.Track { width: 90px; height: 5px; margin-top: 5px; background-color: #475052; border-radius: 4px; }
+.Fill { width: 100%; height: 100%; border-radius: 4px; }
+.Low { background-color: #39de87; }
+.Mid { background-color: #ffbf40; }
+.High { background-color: #ff5656; }
+.Arrow { vertical-align: center; color: #b3c0bd; font-size: 25px; }
+.Empty { width: 100%; height: 183px; }
+.EmptyTitle { align: center center; font-size: 23px; font-weight: bold; }
+.Footer { width: 100%; margin-top: 10px; padding-top: 14px; flow-children: right; border-top: 1px solid #394345; }
+.Action { height: 46px; vertical-align: center; padding: 0px 14px; margin-right: 6px; background-color: #242b2d; border: 1px solid #394345; border-radius: 8px; }
+.ActionText { align: center center; font-size: 18px; font-weight: bold; }
+.Primary { background-color: #dcf8a0; border-color: #dcf8a0; margin-right: 0px; }
+.Primary Label { color: #202a18; }
+.Muted { opacity: 0.45; }
+.Spacer { width: fill-parent-flow(1); height: 1px; }
+.Pager { vertical-align: center; flow-children: right; }
+.Page { vertical-align: center; min-width: 65px; text-align: center; font-size: 16px; }
+.Hero { width: 100%; height: 175px; border-radius: 9px; background-size: 866px 487px; }
+.Hero.Map_bhop_emevaelx3 { background-size: 866px 363px; }
+.HeroShade { width: 100%; height: 100%; background-color: gradient(linear, 0% 0%, 0% 100%, from(#15202200), to(#152022ef)); }
+.HeroText { margin-left: 20px; margin-bottom: 15px; vertical-align: bottom; flow-children: down; }
+.HeroTitle { font-size: 32px; font-weight: bold; }
+.Fact { width: 100%; height: 52px; border-bottom: 1px solid #394345; }
+.FactName { vertical-align: center; }
+.FactValue { align: right center; font-weight: bold; }
+.Hint { margin-top: 18px; }
+.Command { width: 100%; margin-top: 6px; padding: 12px; color: #dcf8a0; background-color: #101618; border-radius: 6px; white-space: normal; }
+.Notice { width: 100%; text-align: center; color: #dcf8a0; margin-bottom: 14px; }
+
+.Pct0 { clip: rect(0%, 0%, 100%, 0%); }
+.Pct5 { clip: rect(0%, 5%, 100%, 0%); }
+.Pct10 { clip: rect(0%, 10%, 100%, 0%); }
+.Pct15 { clip: rect(0%, 15%, 100%, 0%); }
+.Pct20 { clip: rect(0%, 20%, 100%, 0%); }
+.Pct25 { clip: rect(0%, 25%, 100%, 0%); }
+.Pct30 { clip: rect(0%, 30%, 100%, 0%); }
+.Pct35 { clip: rect(0%, 35%, 100%, 0%); }
+.Pct40 { clip: rect(0%, 40%, 100%, 0%); }
+.Pct45 { clip: rect(0%, 45%, 100%, 0%); }
+.Pct50 { clip: rect(0%, 50%, 100%, 0%); }
+.Pct55 { clip: rect(0%, 55%, 100%, 0%); }
+.Pct60 { clip: rect(0%, 60%, 100%, 0%); }
+.Pct65 { clip: rect(0%, 65%, 100%, 0%); }
+.Pct70 { clip: rect(0%, 70%, 100%, 0%); }
+.Pct75 { clip: rect(0%, 75%, 100%, 0%); }
+.Pct80 { clip: rect(0%, 80%, 100%, 0%); }
+.Pct85 { clip: rect(0%, 85%, 100%, 0%); }
+.Pct90 { clip: rect(0%, 90%, 100%, 0%); }
+.Pct95 { clip: rect(0%, 95%, 100%, 0%); }
+.Pct100 { clip: rect(0%, 100%, 100%, 0%); }
+
+.Map_de_mirage { background-image: url("s2r://panorama/images/map_icons/screenshots/1080p/de_mirage_png.vtex"); }
+.Map_de_dust2 { background-image: url("s2r://panorama/images/map_icons/screenshots/1080p/de_dust2_png.vtex"); }
+.Map_de_inferno { background-image: url("s2r://panorama/images/map_icons/screenshots/1080p/de_inferno_png.vtex"); }
+.Map_de_nuke { background-image: url("s2r://panorama/images/map_icons/screenshots/1080p/de_nuke_png.vtex"); }
+.Map_de_overpass { background-image: url("s2r://panorama/images/map_icons/screenshots/1080p/de_overpass_png.vtex"); }
+.Map_de_anubis { background-image: url("s2r://panorama/images/map_icons/screenshots/1080p/de_anubis_png.vtex"); }
+.Map_de_ancient { background-image: url("s2r://panorama/images/map_icons/screenshots/1080p/de_ancient_png.vtex"); }
+.Map_aim_redline { background-image: url("file://{images}/servers_browser/aim_redline.jpg"); }
+.Map_awp_lego_2_4ill { background-image: url("file://{images}/servers_browser/awp_lego_2_4ill.jpg"); }
+.Map_awp_lego_2_winter { background-image: url("file://{images}/servers_browser/awp_lego_2_winter.jpg"); }
+.Map_bhop_emevaelx3 { background-image: url("file://{images}/servers_browser/bhop_emevaelx3.jpg"); }
+.Map_de_dust2_christmas { background-image: url("file://{images}/servers_browser/de_dust2_christmas.jpg"); }
+.Map_de_mirage_christmas { background-image: url("file://{images}/servers_browser/de_mirage_christmas.jpg"); }
+.Map_de_mirage_fps { background-image: url("file://{images}/servers_browser/de_mirage_fps.jpg"); }
+.Map_sandstone_new { background-image: url("file://{images}/servers_browser/sandstone_new.jpg"); }
