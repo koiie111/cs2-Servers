@@ -15,7 +15,7 @@ namespace Servers;
 public class Servers : BasePlugin, IPluginConfig<PluginConfig>
 {
     public override string ModuleName => "Servers";
-    public override string ModuleVersion => "1.2";
+    public override string ModuleVersion => "1.2.1";
     public override string ModuleAuthor => "TICHOJEBEC";
 
     public PluginConfig Config { get; set; } = new();
@@ -36,7 +36,13 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
         if (config.AdvertIntervalSeconds < 0) config.AdvertIntervalSeconds = 0;
         if (config.AdvertIntervalSeconds > 3600) config.AdvertIntervalSeconds = 3600;
 
-        if (string.IsNullOrWhiteSpace(config.ChatPrefix)) config.ChatPrefix = " {green}[Servers]{default}";
+        if (string.IsNullOrWhiteSpace(config.ChatPrefix)
+            || config.ChatPrefix.Contains("Servers", StringComparison.OrdinalIgnoreCase)
+            || config.ChatPrefix.Contains("Сервера", StringComparison.OrdinalIgnoreCase)
+            || config.ChatPrefix.Contains("!servers", StringComparison.OrdinalIgnoreCase))
+        {
+            config.ChatPrefix = " {green}[!servers]{default}";
+        }
         if (config.CommandNames.Length == 0) config.CommandNames = new[] { "servers" };
         if (string.IsNullOrWhiteSpace(config.Language)) config.Language = "en";
         
@@ -46,6 +52,7 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
         {
             if (string.IsNullOrWhiteSpace(ep.Name)) ep.Name = "Server";
             if (string.IsNullOrWhiteSpace(ep.Address)) throw new Exception($"Server '{ep.Name}' has empty Address.");
+            if (string.IsNullOrWhiteSpace(ep.AliaseAdress)) throw new Exception($"Server '{ep.Name}' has empty Address Aliase.");
             if (ep.Port is < 1 or > 65535) throw new Exception($"Server '{ep.Name}' has invalid Port: {ep.Port}");
         }
 
@@ -84,6 +91,10 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
 
     private string Pref(string s) => $"{Config.ChatPrefix} {s}";
 
+    private int GetShownPlayers(ServerQuery.QueryResult queryResult) => Config.CountBots
+        ? queryResult.Players
+        : Math.Max(0, queryResult.Players - queryResult.Bots);
+
     private void OnCmdServers(CCSPlayerController? caller, CommandInfo info)
     {
         if (!Chat.ValidateCaller(caller)) return;
@@ -98,7 +109,9 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
                 var qr = await _query.QueryAsync(ep).ConfigureAwait(false);
                 return new { Index = i + 1, Ep = ep, Q = qr };
             });
-            var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+            var results = (await Task.WhenAll(tasks).ConfigureAwait(false))
+                .Where(r => r.Q.Ok)
+                .ToArray();
 
             Server.NextFrame(() =>
             {
@@ -107,20 +120,15 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
                 Chat.ToPlayer(player, Pref(_l["Servers.Header"]));
                 foreach (var r in results)
                 {
-                    if (r.Q.Ok)
-                    {
-                        var shownPlayers = Config.CountBots
-                            ? r.Q.Players
-                            : Math.Max(0, r.Q.Players - r.Q.Bots);
+                    var shownPlayers = GetShownPlayers(r.Q);
 
-                        Chat.ToPlayer(player, Pref(_l["Servers.Line.Online"]),
-                            r.Index, r.Ep.Name, r.Q.Map, shownPlayers, r.Q.MaxPlayers, r.Ep.Address, r.Ep.Port);
-                    }
-                    else
-                    {
-                        Chat.ToPlayer(player, Pref(_l["Servers.Line.Offline"]),
-                            r.Index, r.Ep.Name, r.Ep.Address, r.Ep.Port);
-                    }
+                    // Используем алиас вместо IP адреса
+                    var displayAddress = string.IsNullOrEmpty(r.Ep.AliaseAdress)
+                        ? r.Ep.Address
+                        : r.Ep.AliaseAdress;
+
+                    Chat.ToPlayer(player, Pref(_l["Servers.Line.Online"]),
+                        r.Index, r.Ep.Name, r.Q.Map, shownPlayers, r.Q.MaxPlayers, displayAddress, r.Ep.Port);
                 }
             });
         });
@@ -139,19 +147,24 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
             });
 
             var results = await Task.WhenAll(tasks).ConfigureAwait(false);
-            var online = results.Where(r => r.Q.Ok).ToArray();
+            var online = results
+                .Where(r => r.Q.Ok && GetShownPlayers(r.Q) > 0)
+                .ToArray();
             if (online.Length == 0) return;
 
             var pick = online[Random.Shared.Next(online.Length)];
-            var shownPlayers = Config.CountBots
-                ? pick.Q.Players
-                : Math.Max(0, pick.Q.Players - pick.Q.Bots);
+            var shownPlayers = GetShownPlayers(pick.Q);
+
+            // Используем алиас вместо IP адреса
+            var displayAddress = string.IsNullOrEmpty(pick.Ep.AliaseAdress)
+                ? pick.Ep.Address
+                : pick.Ep.AliaseAdress;
 
             Server.NextFrame(() =>
             {
                 Chat.ToAllFmt(Pref(_l["Servers.Line.Online"]),
                     0, pick.Ep.Name, pick.Q.Map, shownPlayers, pick.Q.MaxPlayers,
-                    pick.Ep.Address, pick.Ep.Port);
+                    displayAddress, pick.Ep.Port);
             });
         });
     }
