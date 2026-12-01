@@ -77,7 +77,7 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
 
         if (string.IsNullOrWhiteSpace(config.ChatPrefix)
             || config.ChatPrefix.Contains("Servers", StringComparison.OrdinalIgnoreCase)
-            || config.ChatPrefix.Contains("РЎРµСЂРІРµСЂР°", StringComparison.OrdinalIgnoreCase)
+            || config.ChatPrefix.Contains("Сервера", StringComparison.OrdinalIgnoreCase)
             || config.ChatPrefix.Contains("!servers", StringComparison.OrdinalIgnoreCase))
         {
             config.ChatPrefix = " {green}[!servers]{default}";
@@ -99,13 +99,14 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
     public override void Load(bool hotReload)
     {
         _chatCulture = CultureInfo.CurrentCulture;
+        var state = CreateState(Config);
         foreach (var name in Config.CommandNames)
         {
             if (!string.IsNullOrWhiteSpace(name) && _registered.Add(name))
                 AddCommand(name, "Shows the list of servers", OnCmdServers);
         }
 
-        ApplyConfig(Config, CreateState(Config));
+        ApplyConfig(Config, state);
         RegisterListener<Listeners.OnMapEnd>(() => _mapGeneration++);
     }
 
@@ -117,8 +118,15 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
         if (previous != null) _ = StopStateAsync(previous);
     }
 
-    private RuntimeState CreateState(PluginConfig config) =>
-        new(config, new Localization(Path.Combine(ModuleDirectory, "lang"), config.Language), _chatCulture);
+    private RuntimeState CreateState(PluginConfig config)
+    {
+        var localization = new Localization(Path.Combine(ModuleDirectory, "lang"), config.Language);
+        var state = new RuntimeState(config, localization, _chatCulture);
+        // Exercise the configured prefix and template with the same argument types used for live replies.
+        var endpoint = state.Endpoints.FirstOrDefault() ?? new Endpoint("Server", "localhost", "", 27015);
+        state.FormatLine(1, endpoint, new ServerQuery.QueryResult(), advert: false);
+        return state;
+    }
 
     private void ApplyConfig(PluginConfig config, RuntimeState state)
     {
