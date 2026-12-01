@@ -16,7 +16,7 @@ internal sealed record BrowserEntry(BrowserEndpoint Endpoint, ServerQuery.QueryR
     internal string Tone => Percent <= 40 ? "Low" : Percent <= 75 ? "Mid" : "High";
 }
 
-internal sealed record BrowserSnapshot(BrowserEntry[] Entries, int[] ModeTotals, bool[] Modes);
+internal sealed record BrowserSnapshot(BrowserEntry[] Entries, int[] ModeTotals, int[] ModeOrder);
 internal sealed record BrowserSelection(int Mode = 0, bool FreeOnly = false, string Sort = "players", bool Ascending = false, int Page = 0, int? Selected = null);
 internal sealed record BrowserPage(BrowserEntry[] Entries, int Page, int Pages);
 
@@ -31,7 +31,16 @@ internal static class BrowserModel
         "bhop_emevaelx3", "aim_redline", "sandstone_new"
     };
 
-    internal static string Clean(string? value) => string.Concat((value ?? "").Where(c => !char.IsControl(c) && c is not '\u2028' and not '\u2029'));
+    internal static string Clean(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        foreach (var c in value)
+            if (IsControl(c)) return string.Concat(value.Where(ch => !IsControl(ch)));
+        return value;
+    }
+
+    private static bool IsControl(char c) => char.IsControl(c) || c is '\u2028' or '\u2029';
+
     internal static string PublicAddress(string host, int port)
     {
         host = Clean(host).Trim();
@@ -44,8 +53,18 @@ internal static class BrowserModel
         var index = Array.IndexOf(Modes, (mode ?? "").Trim().ToLowerInvariant());
         return index > 0 ? index : 9;
     }
-    internal static string MapKey(string? map) => Clean(map).Replace('\\', '/').Split('/').Last().ToLowerInvariant();
-    internal static string MapClass(string? map) => Maps.Contains(MapKey(map)) ? "Map_" + MapKey(map) : "";
+    internal static string MapFileName(string? map)
+    {
+        var path = Clean(map);
+        var separator = Math.Max(path.LastIndexOf('/'), path.LastIndexOf('\\'));
+        return path[(separator + 1)..];
+    }
+    internal static string MapKey(string? map) => MapFileName(map).ToLowerInvariant();
+    internal static string MapClass(string? map)
+    {
+        var key = MapKey(map);
+        return Maps.Contains(key) ? "Map_" + key : "";
+    }
     internal static string MapName(string? map) => MapKey(map) switch
     {
         "de_ancient" => "Ancient", "de_anubis" => "Anubis", "de_dust2" => "Dust2", "de_inferno" => "Inferno",
@@ -59,7 +78,6 @@ internal static class BrowserModel
         var entries = new BrowserEntry[endpoints.Length];
         var totals = new int[10];
         var modes = new bool[10];
-        modes[0] = true;
         for (var i = 0; i < entries.Length; i++)
         {
             var result = results[i];
@@ -70,7 +88,10 @@ internal static class BrowserModel
             totals[mode] += shown;
             modes[mode] = true;
         }
-        return new BrowserSnapshot(entries, totals, modes);
+        // Tab zero stays pinned. OrderByDescending is stable, so ties retain the configured category order.
+        var order = Enumerable.Range(1, Modes.Length - 1).Where(i => modes[i])
+            .OrderByDescending(i => totals[i]).Prepend(0).ToArray();
+        return new BrowserSnapshot(entries, totals, order);
     }
     internal static BrowserPage Page(BrowserSnapshot snapshot, BrowserSelection selection)
     {

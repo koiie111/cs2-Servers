@@ -128,7 +128,6 @@ public partial class Servers : BasePlugin, IPluginConfig<PluginConfig>
     public override void Load(bool hotReload)
     {
         _chatCulture = CultureInfo.CurrentCulture;
-        if (Config.EnablePanoramaHud) WarmHudCode();
         var state = CreateState(Config);
         foreach (var name in Config.CommandNames)
         {
@@ -154,7 +153,7 @@ public partial class Servers : BasePlugin, IPluginConfig<PluginConfig>
 
     private RuntimeState CreateState(PluginConfig config)
     {
-        var localization = new Localization(Path.Combine(ModuleDirectory, "lang"), config.Language);
+        var localization = new Localization(Path.Combine(ModuleDirectory, "lang"), config.Language, config.EnablePanoramaHud);
         var state = new RuntimeState(config, localization, _chatCulture);
         // Exercise the configured prefix and template with the same argument types used for live replies.
         var endpoint = state.Endpoints.FirstOrDefault() ?? new BrowserEndpoint(0, "Server", "localhost", "", 27015, "");
@@ -169,7 +168,11 @@ public partial class Servers : BasePlugin, IPluginConfig<PluginConfig>
         Config = config;
         _state = state;
         RestartAdvertTimer();
-        if (config.EnablePanoramaHud && !_surface.NativeReady) PrepareHudNative();
+        if (config.EnablePanoramaHud)
+        {
+            WarmHudCode();
+            if (!_surface.NativeReady) PrepareHudNative();
+        }
         ScheduleHudPreparation();
         if (previous != null) _ = StopStateAsync(previous);
     }
@@ -219,16 +222,16 @@ public partial class Servers : BasePlugin, IPluginConfig<PluginConfig>
             {
                 token.ThrowIfCancellationRequested();
                 var snapshot = await state.SnapshotAsync().ConfigureAwait(false);
-                var results = snapshot.Entries.Select(e => e.Result).ToArray();
+                var entries = snapshot.Entries;
                 token.ThrowIfCancellationRequested();
 
                 if (slot is int playerSlot)
                 {
-                    var lines = new List<string>(results.Length + 1) { state.Header };
-                    for (var i = 0; i < results.Length; i++)
+                    var lines = new List<string>(entries.Length + 1) { state.Header };
+                    foreach (var entry in entries)
                     {
-                        if (results[i].Ok)
-                            lines.Add(state.FormatLine(i + 1, state.Endpoints[i], results[i], advert: false));
+                        if (entry.Result.Ok)
+                            lines.Add(state.FormatLine(entry.Endpoint.Index + 1, entry.Endpoint, entry.Result, advert: false));
                     }
 
                     Server.NextFrame(() =>
@@ -241,12 +244,11 @@ public partial class Servers : BasePlugin, IPluginConfig<PluginConfig>
                 }
                 else
                 {
-                    var online = Enumerable.Range(0, results.Length)
-                        .Where(i => results[i].Ok && state.ShownPlayers(results[i]) > 0)
+                    var online = entries.Where(entry => entry.Result.Ok && entry.ShownPlayers > 0)
                         .ToArray();
                     if (online.Length == 0) return;
                     var pick = online[Random.Shared.Next(online.Length)];
-                    var line = state.FormatLine(0, state.Endpoints[pick], results[pick], advert: true);
+                    var line = state.FormatLine(0, pick.Endpoint, pick.Result, advert: true);
 
                     Server.NextFrame(() =>
                     {

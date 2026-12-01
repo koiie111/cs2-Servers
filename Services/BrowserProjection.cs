@@ -6,6 +6,10 @@ internal sealed record BrowserProjection(long Revision, BrowserSelection Selecti
 
 internal static class BrowserRenderer
 {
+    private static readonly string[] MapClasses = BrowserModel.Maps.Select(map => "Map_" + map).ToArray();
+    private static readonly string[] FillClasses = Enumerable.Range(0, 21).Select(step => "Pct" + step * 5).ToArray();
+    private static readonly string[] Tones = ["Low", "Mid", "High"];
+
     internal static BrowserProjection Render(BrowserRequest request)
     {
         var text = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -17,37 +21,53 @@ internal static class BrowserRenderer
         { foreach (var value in values) C(id, value, value == selected); }
         var snapshot = request.Snapshot;
         var selection = request.Selection;
+        var detail = selection.Selected is int selected
+            ? snapshot?.Entries.FirstOrDefault(e => e.Endpoint.Index == selected)
+            : null;
+        C("sb_list", "Show", detail == null);
+        C("sb_detail", "Show", detail != null);
+        var noticeId = detail == null ? "sb_notice" : "sb_detail_notice";
+        C(noticeId, "Show", request.Notice.Length > 0);
+        T(noticeId, request.Notice);
+        if (detail != null)
+        {
+            L("sb_back_text", "Back");
+            L("sb_chat_text", "Chat");
+            L("sb_hero_caption", "Map");
+            L("sb_players_label", "Players");
+            L("sb_status_label", "Status");
+            L("sb_connect_hint", "ConnectHint");
+            T("sb_title", detail.Endpoint.Name);
+            var mapFile = detail.Result.Ok ? BrowserModel.MapFileName(detail.Result.Map) : "";
+            T("sb_hero_map", mapFile.Length > 0 ? mapFile : request.Text["Hud.UnknownMap"]);
+            Variant("sb_hero", MapClasses, detail.Result.Ok ? BrowserModel.MapClass(detail.Result.Map) : "");
+            T("sb_players_value", detail.Result.Ok ? $"{detail.ShownPlayers} / {(detail.Result.MaxPlayers > 0 ? detail.Result.MaxPlayers.ToString() : "—")}" : "—");
+            T("sb_status_value", !detail.Result.Ok ? request.Text["Hud.NoResponse"] : detail.Result.MaxPlayers < 1 ? request.Text["Hud.UnknownCapacity"] : !detail.Free ? request.Text["Hud.Full"] : request.Text.Format("Hud.FreeCount", detail.Result.MaxPlayers - detail.Result.Players));
+            T("sb_connect", "connect " + detail.Endpoint.ConnectAddress);
+            return new BrowserProjection(request.Revision, selection, text, classes, []);
+        }
         var page = snapshot == null ? new BrowserPage([], 0, 1) : BrowserModel.Page(snapshot, selection);
-        selection = selection with { Page = page.Page };
-        var detail = snapshot?.Entries.FirstOrDefault(e => e.Endpoint.Index == selection.Selected);
-        if (selection.Selected != null && detail == null) selection = selection with { Selected = null };
-        var inDetail = detail != null;
-        C("sb_list", "Show", !inDetail);
-        C("sb_detail", "Show", inDetail);
-        C("sb_tabs", "Show", !inDetail && snapshot != null);
-        C("sb_extra_tabs", "Show", !inDetail && snapshot?.Modes[9] == true);
-        C("sb_columns", "Show", !inDetail && page.Entries.Length > 0);
-        C("sb_empty", "Show", !inDetail && page.Entries.Length == 0);
-        C("sb_pager", "Show", !inDetail && page.Pages > 1);
+        selection = selection with { Page = page.Page, Selected = null };
+        C("sb_tabs", "Show", snapshot != null);
+        C("sb_extra_tabs", "Show", snapshot?.ModeOrder.Length > 9);
+        C("sb_columns", "Show", page.Entries.Length > 0);
+        C("sb_empty", "Show", page.Entries.Length == 0);
+        C("sb_pager", "Show", page.Pages > 1);
         C("sb_prev", "Muted", page.Page == 0);
         C("sb_next", "Muted", page.Page + 1 >= page.Pages);
+        C("sb_free", "Show", snapshot != null);
+        C("sb_refresh", "Show", snapshot != null);
+        C("sb_clear", "Show", selection.FreeOnly && snapshot?.Entries.Length > 0 && page.Entries.Length == 0);
         C("sb_free", "Active", selection.FreeOnly);
         C("sb_refresh", "Muted", request.Pending);
         C("sb_refresh", "Active", request.Pending);
-        C("sb_notice", "Show", request.Notice.Length > 0);
-        T("sb_notice", request.Notice);
         T("sb_page", $"{page.Page + 1} / {page.Pages}");
         L("sb_empty_text", snapshot == null ? "Loading" : snapshot.Entries.Length == 0 ? "Empty" : selection.FreeOnly ? "NoFree" : "EmptyMode");
         L("sb_title", "Title");
-        L("sb_free_text", selection.FreeOnly && page.Entries.Length == 0 ? "ClearFree" : "Free");
+        L("sb_free_text", "Free");
+        L("sb_clear_text", "ClearFree");
         L("sb_refresh_text", request.Pending ? "Refreshing" : "Refresh");
         L("sb_play_text", "Play");
-        L("sb_back_text", "Back");
-        L("sb_chat_text", "Chat");
-        L("sb_hero_caption", "Map");
-        L("sb_players_label", "Players");
-        L("sb_status_label", "Status");
-        L("sb_connect_hint", "ConnectHint");
         foreach (var key in new[] { "map", "name", "players" })
         {
             var current = selection.Sort == key;
@@ -56,33 +76,33 @@ internal static class BrowserRenderer
         }
         for (var i = 0; i < 10; i++)
         {
-            C($"sb_mode{i}", "Show", snapshot?.Modes[i] == true);
-            C($"sb_mode{i}", "Active", selection.Mode == i);
-            L($"sb_mode_name{i}", "Mode." + BrowserModel.Modes[i]);
-            T($"sb_mode_count{i}", (snapshot?.ModeTotals[i] ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var visible = snapshot != null && i < snapshot.ModeOrder.Length;
+            C($"sb_mode{i}", "Show", visible);
+            if (!visible) continue;
+            var mode = snapshot!.ModeOrder[i];
+            C($"sb_mode{i}", "Active", selection.Mode == mode);
+            C($"sb_mode{i}", "LongTab", mode == 3);
+            C($"sb_mode{i}", "ShortTab", mode is 0 or 5 or 8);
+            L($"sb_mode_name{i}", "Mode." + BrowserModel.Modes[mode]);
+            T($"sb_mode_count{i}", snapshot.ModeTotals[mode].ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
         for (var i = 0; i < 5; i++)
         {
             var entry = i < page.Entries.Length ? page.Entries[i] : null;
-            C($"sb_row{i}", "Show", !inDetail && entry != null);
+            C($"sb_row{i}", "Show", entry != null);
             if (entry == null) continue;
             var ok = entry.Result.Ok;
             T($"sb_name{i}", entry.Endpoint.Name);
-            T($"sb_map{i}", ok ? BrowserModel.MapName(entry.Result.Map) + (entry.Result.MaxPlayers > 0 && !entry.Free ? " · " + request.Text["Hud.Full"] : "") : request.Text["Hud.UnknownMap"]);
-            T($"sb_count{i}", ok ? $"{entry.ShownPlayers} / {(entry.Result.MaxPlayers > 0 ? entry.Result.MaxPlayers.ToString() : "—")}" : request.Text["Hud.NoResponse"]);
-            Variant($"sb_thumb{i}", BrowserModel.Maps.Select(m => "Map_" + m), ok ? BrowserModel.MapClass(entry.Result.Map) : "");
+            T($"sb_map{i}", ok ? BrowserModel.MapName(entry.Result.Map) + (entry.Result.MaxPlayers > 0 && !entry.Free ? " · " + request.Text["Hud.FullShort"] : "") : request.Text["Hud.UnknownMap"]);
+            T($"sb_count{i}", ok ? entry.ShownPlayers.ToString() : request.Text["Hud.NoResponse"]);
+            T($"sb_capacity{i}", ok ? "/ " + (entry.Result.MaxPlayers > 0 ? entry.Result.MaxPlayers.ToString() : "—") : "");
+            C($"sb_count{i}", "Offline", !ok);
+            var mapClass = ok ? BrowserModel.MapClass(entry.Result.Map) : "";
+            Variant($"sb_thumb{i}", MapClasses, mapClass);
+            C($"sb_placeholder{i}", "Show", mapClass.Length == 0);
             C($"sb_track{i}", "Show", ok && entry.Result.MaxPlayers > 0);
-            Variant($"sb_fill{i}", Enumerable.Range(0, 21).Select(n => "Pct" + n * 5), entry.Fill);
-            Variant($"sb_fill{i}", new[] { "Low", "Mid", "High" }, entry.Tone);
-        }
-        if (detail != null)
-        {
-            T("sb_title", detail.Endpoint.Name);
-            T("sb_hero_map", detail.Result.Ok ? BrowserModel.MapName(detail.Result.Map) : request.Text["Hud.UnknownMap"]);
-            Variant("sb_hero", BrowserModel.Maps.Select(m => "Map_" + m), detail.Result.Ok ? BrowserModel.MapClass(detail.Result.Map) : "");
-            T("sb_players_value", detail.Result.Ok ? $"{detail.ShownPlayers} / {(detail.Result.MaxPlayers > 0 ? detail.Result.MaxPlayers.ToString() : "—")}" : "—");
-            T("sb_status_value", !detail.Result.Ok ? request.Text["Hud.NoResponse"] : detail.Result.MaxPlayers < 1 ? request.Text["Hud.UnknownCapacity"] : !detail.Free ? request.Text["Hud.Full"] : request.Text.Format("Hud.FreeCount", detail.Result.MaxPlayers - detail.Result.Players));
-            T("sb_connect", "connect " + detail.Endpoint.ConnectAddress);
+            Variant($"sb_fill{i}", FillClasses, entry.Fill);
+            Variant($"sb_fill{i}", Tones, entry.Tone);
         }
         return new BrowserProjection(request.Revision, selection, text, classes, page.Entries);
     }

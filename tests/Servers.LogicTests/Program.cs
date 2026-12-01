@@ -36,8 +36,12 @@ var results = new[]
 var snapshot = BrowserModel.Snapshot(endpoints, results, false);
 Check(snapshot.ModeTotals[0] == 2 && snapshot.ModeTotals[1] == 2 && snapshot.ModeTotals[8] == 0, "CountBots false totals and clamping");
 Check(snapshot.Entries[0].Percent == 20 && snapshot.Entries[0].Tone == "Low" && !snapshot.Entries[0].Free, "Fill uses displayed players; availability uses physical occupancy");
-Check(snapshot.Modes[9] && snapshot.Modes[2] && snapshot.Modes[8], "Old config and zero-player modes remain present");
+Check(snapshot.ModeOrder.SequenceEqual(new[] { 0, 1, 2, 8, 9 }), "Old config and zero-player modes remain present");
 Check(BrowserModel.Snapshot(endpoints, results, true).ModeTotals[0] == 13, "CountBots true totals");
+var moreDm = (ServerQuery.QueryResult[])results.Clone();
+moreDm[1] = new ServerQuery.QueryResult(true, "de_mirage", 31, 32);
+var reordered = BrowserModel.Snapshot(endpoints, moreDm, false);
+Check(reordered.ModeOrder.SequenceEqual(new[] { 0, 8, 1, 2, 9 }), "All pinned, other tabs by online descending, stable ties");
 var free = BrowserModel.Page(snapshot, new BrowserSelection(FreeOnly: true));
 Check(free.Entries.Select(e => e.Endpoint.Index).SequenceEqual(new[] { 1, 4 }), "Free uses physical players, excludes offline and unknown capacity");
 Check(BrowserModel.Page(snapshot, new BrowserSelection(Mode: 1)).Entries.Length == 2, "Mode category independent of map");
@@ -57,6 +61,7 @@ Check(new BrowserEntry(Endpoint(0), new ServerQuery.QueryResult(true, "map", 255
 var numeric = BrowserModel.Snapshot(new[] { Endpoint(0, name: "Server #10"), Endpoint(1, name: "Server #2") }, new[] { results[0], results[0] }, true);
 Check(BrowserModel.Page(numeric, new BrowserSelection(Sort: "name", Ascending: true)).Entries[0].Endpoint.Index == 1, "Server names use numeric collation");
 Check(BrowserModel.MapClass("workshop/123/de_mirage") == "Map_de_mirage", "Workshop map allowlist");
+Check(BrowserModel.MapFileName(@"workshop\123\Aim_MyMap_V2") == "Aim_MyMap_V2", "Map file preserves casing and underscores");
 Check(BrowserModel.MapClass("de_mirage evil") == "", "Unknown image has neutral fallback");
 Check(BrowserModel.PublicAddress("::1", 27015) == "[::1]:27015" && BrowserModel.PublicAddress("[::1]", 27015) == "[::1]:27015", "IPv6 alias brackets");
 Check(BrowserModel.Clean("a\n\r\u0001b") == "ab", "Controls removed");
@@ -71,15 +76,26 @@ var styleClasses = Regex.Matches(stylesheet, @"\.([A-Za-z][A-Za-z0-9_]*)")
 foreach (var language in new[] { "en", "ru", "sk" })
 {
     var loc = new Localization(Path.Combine(AppContext.BaseDirectory, "lang"), language);
+    var refreshed = BrowserRenderer.Render(new BrowserRequest(0, reordered, new BrowserSelection(Mode: 1, FreeOnly: true), loc, false, ""));
+    Check(refreshed.Classes[("sb_mode2", "Active")] && refreshed.Text["sb_mode_name1"] == loc["Hud.Mode.dm"] &&
+          refreshed.Text["sb_mode_count2"] == "2" && refreshed.Rows.All(r => r.Endpoint.Mode == "mirage"), "Refresh keeps selected category and unfiltered badge total when tabs move");
     var loading = BrowserRenderer.Render(new BrowserRequest(1, null, new BrowserSelection(), loc, true, ""));
     Check(loading.Classes[("sb_empty", "Show")] && !loading.Classes[("sb_columns", "Show")], "Loading projection");
     Check(loading.Text.Values.All(v => !v.StartsWith("Hud.", StringComparison.Ordinal)), "Translation fallback " + language);
+    Check(!loading.Classes[("sb_free", "Show")] && !loading.Classes[("sb_refresh", "Show")], "Loading shows only the exit action");
+    var full = BrowserRenderer.Render(new BrowserRequest(2, snapshot, new BrowserSelection(Mode: 2, FreeOnly: true), loc, false, ""));
+    Check(full.Classes[("sb_clear", "Show")] && full.Text["sb_free_text"] == loc["Hud.Free"], "Empty filtered mode has a clear action and keeps footer filter");
     var projection = BrowserRenderer.Render(new BrowserRequest(2, snapshot, new BrowserSelection(Selected: 0), loc, false, ""));
     Check(projection.Classes[("sb_detail", "Show")] && !projection.Classes[("sb_list", "Show")], "Details projection");
     Check(projection.Text["sb_connect"] == "connect public.example:27015", "Public alias distinct from query host");
+    Check(projection.Text["sb_hero_map"] == "de_mirage", "Details use the A2S map name without a Workshop directory");
     Check(projection.Classes[("sb_hero", "Map_de_mirage")], "Details and row share map key");
     Check(projection.Text.Keys.All(id => panels.TryGetValue(id, out var panel) && (string?)panel.Attribute("text") == "{s:text}"), "Every projected text has a bound label");
     Check(projection.Classes.Keys.All(key => panels.ContainsKey(key.Panel) && styleClasses.Contains(key.Class)), "Every projected style has a layout panel and CSS rule");
+    Check(!projection.Classes.ContainsKey(("sb_row0", "Show")) && !projection.Text.ContainsKey("sb_name0"), "Opening details skips hidden list projection");
+    var list = BrowserRenderer.Render(new BrowserRequest(3, snapshot, new BrowserSelection(), loc, false, ""));
+    Check(list.Text.Keys.All(id => panels.TryGetValue(id, out var panel) && (string?)panel.Attribute("text") == "{s:text}") &&
+          list.Classes.Keys.All(key => panels.ContainsKey(key.Panel) && styleClasses.Contains(key.Class)), "List projection matches layout and stylesheet");
     var repeat = BrowserRenderer.Render(new BrowserRequest(3, snapshot, new BrowserSelection(Selected: 0), loc, false, ""));
     Check(projection.Text.OrderBy(k => k.Key).SequenceEqual(repeat.Text.OrderBy(k => k.Key)) && projection.Classes.OrderBy(k => k.Key).SequenceEqual(repeat.Classes.OrderBy(k => k.Key)), "Unchanged projection content is deterministic");
 }
@@ -87,6 +103,8 @@ var localeRoot = Path.Combine(Path.GetTempPath(), "servers-locale-test-" + Guid.
 Directory.CreateDirectory(localeRoot);
 try
 {
+    File.WriteAllText(Path.Combine(localeRoot, "legacy.json"), "{\"Servers.Header\":\"Header\",\"Servers.Line.Online\":\"Line\"}");
+    Check(new Localization(localeRoot, "legacy", enableHud: false)["Servers.Header"] == "Header", "Chat-only installation works without HUD translations or English fallback");
     File.Copy(Path.Combine(AppContext.BaseDirectory, "lang/en.json"), Path.Combine(localeRoot, "en.json"));
     try { _ = new Localization(localeRoot, "missing"); Check(false, "Missing locale rejected"); }
     catch (FileNotFoundException) { Check(true, "Missing locale rejected"); }

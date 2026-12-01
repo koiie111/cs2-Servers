@@ -100,8 +100,21 @@ internal sealed class PanoramaSurface
             var writes = new Queue<Write>();
             foreach (var (id, value) in projection.Text)
                 if (!_text.TryGetValue(id, out var previous) || previous != value) writes.Enqueue(new Write(id, "text", value));
+            // The write budget can split a screen change over multiple frames. Finish its
+            // labels and image classes before revealing the new screen.
             foreach (var (key, enabled) in projection.Classes)
+            {
+                if (key.Panel is "sb_list" or "sb_detail") continue;
                 if (_classes.Contains(key) != enabled) writes.Enqueue(new Write(key.Panel, key.Class, Enabled: enabled));
+            }
+            var detail = projection.Classes[("sb_detail", "Show")];
+            QueueVisibility(detail ? "sb_list" : "sb_detail", false);
+            QueueVisibility(detail ? "sb_detail" : "sb_list", true);
+
+            void QueueVisibility(string panel, bool show)
+            {
+                if (_classes.Contains((panel, "Show")) != show) writes.Enqueue(new Write(panel, "Show", Enabled: show));
+            }
             if (!_classes.Contains(("sb_root", "Show"))) writes.Enqueue(new Write("sb_root", "Show", Enabled: true));
             return writes;
         }

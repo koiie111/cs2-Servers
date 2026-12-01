@@ -6,7 +6,7 @@ public class Localization
 {
     private readonly Dictionary<string, string> _strings = new(StringComparer.OrdinalIgnoreCase);
 
-    public Localization(string langDirectory, string defaultLanguage = "en")
+    public Localization(string langDirectory, string defaultLanguage = "en", bool enableHud = true)
     {
         // Keep the existing chat contract: a missing locale or mandatory chat translation rejects
         // reload. Only the newly added HUD keys may fall back to the bundled English strings.
@@ -18,6 +18,7 @@ public class Localization
             if (!_strings.TryGetValue(key, out var value) || value is null)
                 throw new InvalidDataException($"Missing translation '{key}' in '{file}'.");
         }
+        if (!enableHud) return;
         var fallback = Path.Combine(langDirectory, "en.json");
         if (!string.Equals(file, fallback, StringComparison.OrdinalIgnoreCase))
         {

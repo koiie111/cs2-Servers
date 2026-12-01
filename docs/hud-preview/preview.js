@@ -42,7 +42,8 @@ function servers() {
 const online = s => scenario.value !== 'offline' && Boolean(s.map);
 const publicAddress = s => s.alias + ':' + s.port;
 const allowJoin = s => online(s) && s.max > 0 && s.players < s.max;
-const mapKey = s => s.map.split('/').pop().toLowerCase();
+const mapFileName = s => s.map.split(/[\\/]/).pop();
+const mapKey = s => mapFileName(s).toLowerCase();
 const mapName = s => Object.hasOwn(mapNames, mapKey(s)) ? mapNames[mapKey(s)] : mapKey(s);
 const mapImage = s => Object.hasOwn(mapNames, mapKey(s)) ? 'maps/'+mapKey(s)+'.webp' : '';
 const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -77,9 +78,8 @@ function modeBar(all) {
     sums.set(s.mode, (sums.get(s.mode) || 0) + count);
   }
   const tabs = [modeButton('all','Все',sums.get('all'))];
-  for (const [key,label] of Object.entries(modes)) {
-    if (sums.has(key)) tabs.push(modeButton(key,label,sums.get(key)));
-  }
+  const ordered = Object.keys(modes).filter(key => sums.has(key)).sort((a,b) => sums.get(b)-sums.get(a));
+  for (const key of ordered) tabs.push(modeButton(key,modes[key],sums.get(key)));
   return '<div class="switch" role="group" aria-label="Режимы и игроки онлайн">'+tabs.join('')+'</div>';
 }
 function occupancy(s) {
@@ -110,8 +110,10 @@ function list() {
   const all = servers();
   const options = all.filter(s => (mode === 'all' || s.mode === mode) && (!freeOnly || allowJoin(s))).sort((a,b) => {
     if (online(a) !== online(b)) return online(a) ? -1 : 1;
-    const cmp = sort === 'players' ? a.players-b.players : a[sort].localeCompare(b[sort],'ru',{numeric:true});
-    return (ascending ? cmp : -cmp) || a.id-b.id;
+    if (!online(a)) return 0; // Stable sort preserves configuration order for offline rows.
+    const cmp = sort === 'players' ? a.players-b.players
+      : (sort === 'map' ? mapName(a) : a.name).localeCompare(sort === 'map' ? mapName(b) : b.name,'ru',{numeric:true});
+    return ascending ? cmp : -cmp;
   });
   page = Math.min(page, Math.max(0, Math.ceil(options.length/limit)-1));
   let body = '';
@@ -133,7 +135,7 @@ function detail() {
   const status = !ok ? 'Нет ответа' : s.max < 1 ? 'Число мест неизвестно' : s.players >= s.max ? 'Свободных мест нет' : 'Свободных мест · '+(s.max-s.players);
   const path = ok && mapImage(s);
   const hero = path ? `style="background-image:linear-gradient(0deg,#152022ed,transparent),url(${path})"` : '';
-  return `<div class="detail-hero" ${hero}><div><span>Карта</span><b>${ok ? esc(mapName(s)) : 'Неизвестна'}</b></div></div>`
+  return `<div class="detail-hero" ${hero}><div><span>Карта</span><b>${ok ? esc(mapFileName(s)) : 'Карта неизвестна'}</b></div></div>`
     + facts([['Игроки',ok ? s.players+' / '+(s.max || '—') : '—'], ['Состояние',status]])
     + '<p class="detail-note">Для подключения введите в консоли игры</p><code class="command">connect '+esc(publicAddress(s))+'</code>'
     + message() + foot(back(),btn('chat','Отправить адрес себе в чат','primary'));

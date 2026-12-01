@@ -19,7 +19,7 @@ public partial class Servers
     private readonly Dictionary<int, HudViewer> _viewers = [];
     private readonly Queue<int> _drawQueue = [];
     private readonly HashSet<int> _drawQueued = [];
-    private readonly Dictionary<int, int> _hintedUsers = [];
+    private readonly Dictionary<int, int> _confirmedUsers = [];
     private long _opening;
     private bool _drawScheduled;
     private bool _recoverScheduled;
@@ -39,6 +39,7 @@ public partial class Servers
         internal long AppliedRevision;
         internal long Query;
         internal bool Pending;
+        internal bool Captured;
         internal BrowserSelection Selection = new();
         internal BrowserSnapshot? Snapshot;
         internal BrowserSnapshot? DrawnSnapshot;
@@ -55,10 +56,10 @@ public partial class Servers
     {
         RegisterListener<Listeners.OnMapStart>(_ => ScheduleHudPreparation());
         RegisterListener<Listeners.OnCustomHudClicked>(OnHudClick);
-        RegisterListener<Listeners.OnClientDisconnect>(slot => { CloseHud(slot); _hintedUsers.Remove(slot); });
+        RegisterListener<Listeners.OnClientDisconnect>(slot => { CloseHud(slot); _confirmedUsers.Remove(slot); });
         RegisterEventHandler<EventPlayerDisconnect>((ev, _) =>
         {
-            if (ev.Userid is { IsValid: true } player) { CloseHud(player.Slot); _hintedUsers.Remove(player.Slot); }
+            if (ev.Userid is { IsValid: true } player) { CloseHud(player.Slot); _confirmedUsers.Remove(player.Slot); }
             return HookResult.Continue;
         }, HookMode.Pre);
         RegisterEventHandler<EventPlayerConnectFull>((ev, _) =>
@@ -174,9 +175,15 @@ public partial class Servers
         viewer.View = _surface.For(player);
         if (viewer.View == null) return false;
         viewer.View.Hide(player);
-        if (!viewer.View.Captures(player) && Utilities.FindAllEntitiesByDesignerName<CCSCustomHudLayout>("custom_hud_layout")
+        viewer.Captured = false;
+        return true;
+    }
+
+    private bool BeginCapture(CCSPlayerController player, PanoramaSurface.View view)
+    {
+        if (Utilities.FindAllEntitiesByDesignerName<CCSCustomHudLayout>("custom_hud_layout")
             .Any(entity => entity.IsValid && !_surface.Owns(entity) && player.Slot < entity.PlayerLayoutStates.Count && entity.IsInputCaptureEnabled(player))) return false;
-        return viewer.View.Capture(player, true);
+        return view.Capture(player, true);
     }
 
     private bool OpenHud(CCSPlayerController player)
@@ -186,7 +193,7 @@ public partial class Servers
         {
             // Repeated !servers is an idempotent open, including cold query bursts. It does not
             // destroy capture, restart the timer, spawn a worker or ask A2S for another snapshot.
-            if (existing.View is { Valid: true } current && current.Captures(player)) return true;
+            if (existing.View is { Valid: true } current && (!existing.Captured || current.Captures(player))) return true;
             if (!_surface.Ready) { ScheduleRecovery(); return true; }
             CloseHud(player.Slot);
             return false;
@@ -203,12 +210,6 @@ public partial class Servers
         try
         {
             if (!Attach(viewer, player)) { CloseHud(slot); return false; }
-            if (!_hintedUsers.TryGetValue(slot, out var hinted) || hinted != userId)
-            {
-                player.PrintToChat(" " + runtime.Localization["Hud.ExitHint"]);
-                _hintedUsers[slot] = userId;
-            }
-            RenewTimeout(viewer);
             RequestSnapshot(viewer);
             return true;
         }
@@ -313,7 +314,7 @@ public partial class Servers
             if (drawing.Revision != viewer.Revision) { viewer.Drawing = null; viewer.Writes = null; continue; }
             try
             {
-                if (!view.Captures(player)) { CloseHud(slot); continue; }
+                if (viewer.Captured && !view.Captures(player)) { CloseHud(slot); continue; }
                 var pending = viewer.Writes ??= view.Diff(drawing);
                 var viewerBudget = 8;
                 while (pending.TryDequeue(out var write))
@@ -324,6 +325,12 @@ public partial class Servers
                 }
                 if (pending.Count == 0)
                 {
+                    if (!viewer.Captured)
+                    {
+                        if (!BeginCapture(player, view)) { CloseHud(slot); QueueResponse(slot, viewer.UserId); continue; }
+                        viewer.Captured = true;
+                        RenewTimeout(viewer);
+                    }
                     viewer.Selection = drawing.Selection;
                     viewer.Rows = drawing.Rows;
                     viewer.DrawnSnapshot = viewer.Snapshot;
@@ -342,7 +349,12 @@ public partial class Servers
     private void OnHudClick(CCSPlayerController player, CCSCustomHudLayout layout, string buttonId)
     {
         if (!Chat.ValidateCaller(player) || !_surface.Owns(layout) || !_viewers.TryGetValue(player.Slot, out var viewer) || Resolve(viewer) == null || viewer.View is not { } view || !view.Captures(player)) return;
-        if (buttonId is "sb_close" or "sb_play") { CloseHud(player.Slot); return; }
+        if (buttonId is "sb_close" or "sb_play")
+        {
+            _confirmedUsers[player.Slot] = viewer.UserId;
+            CloseHud(player.Slot);
+            return;
+        }
         // Bind actions to a completely drawn projection; a partially applied page must not select
         // a row that was visible under a different endpoint binding.
         if (viewer.AppliedRevision != viewer.Revision) return;
@@ -360,10 +372,16 @@ public partial class Servers
         else if (selection.Selected != null) return;
         else if (buttonId == "sb_refresh")
         {
-            if (!viewer.Pending) { RenewTimeout(viewer); RequestSnapshot(viewer); }
+            if (!viewer.Pending)
+            {
+                _confirmedUsers[player.Slot] = viewer.UserId;
+                RenewTimeout(viewer);
+                RequestSnapshot(viewer);
+            }
             return;
         }
-        else if (buttonId == "sb_free") viewer.Selection = selection with { FreeOnly = !selection.FreeOnly, Page = 0 };
+        else if (buttonId == "sb_clear" && selection.FreeOnly) viewer.Selection = selection with { FreeOnly = false, Page = 0 };
+        else if (buttonId == "sb_free" && viewer.Snapshot != null) viewer.Selection = selection with { FreeOnly = !selection.FreeOnly, Page = 0 };
         else if (buttonId == "sb_prev") viewer.Selection = selection with { Page = Math.Max(0, selection.Page - 1) };
         else if (buttonId == "sb_next") viewer.Selection = selection with { Page = selection.Page + 1 };
         else if (buttonId.StartsWith("sb_sort_", StringComparison.Ordinal) && buttonId[8..] is "map" or "name" or "players")
@@ -371,11 +389,12 @@ public partial class Servers
             var sort = buttonId[8..];
             viewer.Selection = selection with { Sort = sort, Ascending = selection.Sort == sort ? !selection.Ascending : sort != "players", Page = 0 };
         }
-        else if (buttonId.StartsWith("sb_mode", StringComparison.Ordinal) && int.TryParse(buttonId[7..], out var mode) && mode is >= 0 and < 10 && viewer.Snapshot?.Modes[mode] == true)
-            viewer.Selection = selection with { Mode = mode, Page = 0 };
+        else if (buttonId.StartsWith("sb_mode", StringComparison.Ordinal) && int.TryParse(buttonId[7..], out var tab) && viewer.DrawnSnapshot is { } drawn && tab >= 0 && tab < drawn.ModeOrder.Length)
+            viewer.Selection = selection with { Mode = drawn.ModeOrder[tab], Page = 0 };
         else if (buttonId.StartsWith("sb_row", StringComparison.Ordinal) && int.TryParse(buttonId[6..], out var row) && row >= 0 && row < viewer.Rows.Length)
             viewer.Selection = selection with { Selected = viewer.Rows[row].Endpoint.Index };
         else return;
+        _confirmedUsers[player.Slot] = viewer.UserId;
         RenewTimeout(viewer);
         Redraw(viewer);
     }
@@ -384,9 +403,14 @@ public partial class Servers
     {
         if (viewer.Timeout is { } previous) { previous.Kill(); Timers.Remove(previous); }
         var opening = viewer.Opening;
-        viewer.Timeout = AddTimer(Config.HudTimeoutSeconds, () =>
+        // The SDK exposes input capture on the server, but only a real button event confirms
+        // this client received an interactive layout. Recover automatically on first use.
+        var unconfirmed = !_confirmedUsers.TryGetValue(viewer.Slot, out var userId) || userId != viewer.UserId;
+        viewer.Timeout = AddTimer(unconfirmed ? 10 : Config.HudTimeoutSeconds, () =>
         {
-            if (_viewers.TryGetValue(viewer.Slot, out var current) && current.Opening == opening) CloseHud(viewer.Slot);
+            if (!_viewers.TryGetValue(viewer.Slot, out var current) || current.Opening != opening) return;
+            CloseHud(viewer.Slot);
+            if (unconfirmed) QueueResponse(viewer.Slot, viewer.UserId);
         });
     }
 
@@ -407,6 +431,7 @@ public partial class Servers
     private void ResetHud(bool destroySurface = true)
     {
         foreach (var slot in _viewers.Keys.ToArray()) CloseHud(slot);
+        _confirmedUsers.Clear();
         _drawQueue.Clear();
         _drawQueued.Clear();
         _drawScheduled = false;

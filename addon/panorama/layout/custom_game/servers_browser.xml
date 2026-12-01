@@ -14,47 +14,67 @@
         <Panel id="sb_list" class="Screen Switchable">
           <Panel id="sb_tabs" class="Tabs Switchable">
             <Button id="sb_mode0" class="Tab Switchable">
-            <Label id="sb_mode_name0" class="TabName" text="{s:text}" hittest="false" />
-            <Label id="sb_mode_count0" class="TabCount" text="{s:text}" hittest="false" />
-          </Button>
+              <Panel class="TabInner" hittest="false">
+                <Label id="sb_mode_name0" class="TabName" text="{s:text}" hittest="false" />
+                <Label id="sb_mode_count0" class="TabCount" text="{s:text}" hittest="false" />
+              </Panel>
+            </Button>
             <Button id="sb_mode1" class="Tab Switchable">
-            <Label id="sb_mode_name1" class="TabName" text="{s:text}" hittest="false" />
-            <Label id="sb_mode_count1" class="TabCount" text="{s:text}" hittest="false" />
-          </Button>
+              <Panel class="TabInner" hittest="false">
+                <Label id="sb_mode_name1" class="TabName" text="{s:text}" hittest="false" />
+                <Label id="sb_mode_count1" class="TabCount" text="{s:text}" hittest="false" />
+              </Panel>
+            </Button>
             <Button id="sb_mode2" class="Tab Switchable">
-            <Label id="sb_mode_name2" class="TabName" text="{s:text}" hittest="false" />
-            <Label id="sb_mode_count2" class="TabCount" text="{s:text}" hittest="false" />
-          </Button>
+              <Panel class="TabInner" hittest="false">
+                <Label id="sb_mode_name2" class="TabName" text="{s:text}" hittest="false" />
+                <Label id="sb_mode_count2" class="TabCount" text="{s:text}" hittest="false" />
+              </Panel>
+            </Button>
             <Button id="sb_mode3" class="Tab Switchable">
-            <Label id="sb_mode_name3" class="TabName" text="{s:text}" hittest="false" />
-            <Label id="sb_mode_count3" class="TabCount" text="{s:text}" hittest="false" />
-          </Button>
+              <Panel class="TabInner" hittest="false">
+                <Label id="sb_mode_name3" class="TabName" text="{s:text}" hittest="false" />
+                <Label id="sb_mode_count3" class="TabCount" text="{s:text}" hittest="false" />
+              </Panel>
+            </Button>
             <Button id="sb_mode4" class="Tab Switchable">
-            <Label id="sb_mode_name4" class="TabName" text="{s:text}" hittest="false" />
-            <Label id="sb_mode_count4" class="TabCount" text="{s:text}" hittest="false" />
-          </Button>
+              <Panel class="TabInner" hittest="false">
+                <Label id="sb_mode_name4" class="TabName" text="{s:text}" hittest="false" />
+                <Label id="sb_mode_count4" class="TabCount" text="{s:text}" hittest="false" />
+              </Panel>
+            </Button>
             <Button id="sb_mode5" class="Tab Switchable">
-            <Label id="sb_mode_name5" class="TabName" text="{s:text}" hittest="false" />
-            <Label id="sb_mode_count5" class="TabCount" text="{s:text}" hittest="false" />
-          </Button>
+              <Panel class="TabInner" hittest="false">
+                <Label id="sb_mode_name5" class="TabName" text="{s:text}" hittest="false" />
+                <Label id="sb_mode_count5" class="TabCount" text="{s:text}" hittest="false" />
+              </Panel>
+            </Button>
             <Button id="sb_mode6" class="Tab Switchable">
-            <Label id="sb_mode_name6" class="TabName" text="{s:text}" hittest="false" />
-            <Label id="sb_mode_count6" class="TabCount" text="{s:text}" hittest="false" />
-          </Button>
+              <Panel class="TabInner" hittest="false">
+                <Label id="sb_mode_name6" class="TabName" text="{s:text}" hittest="false" />
+                <Label id="sb_mode_count6" class="TabCount" text="{s:text}" hittest="false" />
+              </Panel>
+            </Button>
             <Button id="sb_mode7" class="Tab Switchable">
-            <Label id="sb_mode_name7" class="TabName" text="{s:text}" hittest="false" />
-            <Label id="sb_mode_count7" class="TabCount" text="{s:text}" hittest="false" />
-          </Button>
+              <Panel class="TabInner" hittest="false">
+                <Label id="sb_mode_name7" class="TabName" text="{s:text}" hittest="false" />
+                <Label id="sb_mode_count7" class="TabCount" text="{s:text}" hittest="false" />
+              </Panel>
+            </Button>
             <Button id="sb_mode8" class="Tab Switchable">
-            <Label id="sb_mode_name8" class="TabName" text="{s:text}" hittest="false" />
-            <Label id="sb_mode_count8" class="TabCount" text="{s:text}" hittest="false" />
-          </Button>
+              <Panel class="TabInner" hittest="false">
+                <Label id="sb_mode_name8" class="TabName" text="{s:text}" hittest="false" />
+                <Label id="sb_mode_count8" class="TabCount" text="{s:text}" hittest="false" />
+              </Panel>
+            </Button>
           </Panel>
           <Panel id="sb_extra_tabs" class="Tabs Switchable">
             <Button id="sb_mode9" class="Tab Switchable">
-            <Label id="sb_mode_name9" class="TabName" text="{s:text}" hittest="false" />
-            <Label id="sb_mode_count9" class="TabCount" text="{s:text}" hittest="false" />
-          </Button>
+              <Panel class="TabInner" hittest="false">
+                <Label id="sb_mode_name9" class="TabName" text="{s:text}" hittest="false" />
+                <Label id="sb_mode_count9" class="TabCount" text="{s:text}" hittest="false" />
+              </Panel>
+            </Button>
           </Panel>
           <Panel id="sb_columns" class="Columns Switchable">
             <Button id="sb_sort_map" class="MapSort Sort"><Label id="sb_sort_map_text" class="ColumnText" text="{s:text}" hittest="false" /></Button>
@@ -62,13 +82,18 @@
             <Button id="sb_sort_players" class="OnlineSort Sort"><Label id="sb_sort_players_text" class="ColumnText" text="{s:text}" hittest="false" /></Button>
           </Panel>
           <Button id="sb_row0" class="ServerRow Switchable">
-          <Panel id="sb_thumb0" class="Thumb MapImage" hittest="false" />
+          <Panel id="sb_thumb0" class="Thumb MapImage" hittest="false">
+            <Label id="sb_placeholder0" class="Placeholder Switchable" text="—" hittest="false" />
+          </Panel>
           <Panel class="Names" hittest="false">
             <Label id="sb_name0" class="Name" text="{s:text}" hittest="false" />
             <Label id="sb_map0" class="MapName" text="{s:text}" hittest="false" />
           </Panel>
           <Panel class="Numbers" hittest="false">
-            <Label id="sb_count0" class="Count" text="{s:text}" hittest="false" />
+            <Panel class="CountLine" hittest="false">
+              <Label id="sb_count0" class="Count" text="{s:text}" hittest="false" />
+              <Label id="sb_capacity0" class="Capacity" text="{s:text}" hittest="false" />
+            </Panel>
             <Panel id="sb_track0" class="Track Switchable" hittest="false">
               <Panel id="sb_fill0" class="Fill" hittest="false" />
             </Panel>
@@ -76,13 +101,18 @@
           <Label class="Arrow" text="›" hittest="false" />
         </Button>
           <Button id="sb_row1" class="ServerRow Switchable">
-          <Panel id="sb_thumb1" class="Thumb MapImage" hittest="false" />
+          <Panel id="sb_thumb1" class="Thumb MapImage" hittest="false">
+            <Label id="sb_placeholder1" class="Placeholder Switchable" text="—" hittest="false" />
+          </Panel>
           <Panel class="Names" hittest="false">
             <Label id="sb_name1" class="Name" text="{s:text}" hittest="false" />
             <Label id="sb_map1" class="MapName" text="{s:text}" hittest="false" />
           </Panel>
           <Panel class="Numbers" hittest="false">
-            <Label id="sb_count1" class="Count" text="{s:text}" hittest="false" />
+            <Panel class="CountLine" hittest="false">
+              <Label id="sb_count1" class="Count" text="{s:text}" hittest="false" />
+              <Label id="sb_capacity1" class="Capacity" text="{s:text}" hittest="false" />
+            </Panel>
             <Panel id="sb_track1" class="Track Switchable" hittest="false">
               <Panel id="sb_fill1" class="Fill" hittest="false" />
             </Panel>
@@ -90,13 +120,18 @@
           <Label class="Arrow" text="›" hittest="false" />
         </Button>
           <Button id="sb_row2" class="ServerRow Switchable">
-          <Panel id="sb_thumb2" class="Thumb MapImage" hittest="false" />
+          <Panel id="sb_thumb2" class="Thumb MapImage" hittest="false">
+            <Label id="sb_placeholder2" class="Placeholder Switchable" text="—" hittest="false" />
+          </Panel>
           <Panel class="Names" hittest="false">
             <Label id="sb_name2" class="Name" text="{s:text}" hittest="false" />
             <Label id="sb_map2" class="MapName" text="{s:text}" hittest="false" />
           </Panel>
           <Panel class="Numbers" hittest="false">
-            <Label id="sb_count2" class="Count" text="{s:text}" hittest="false" />
+            <Panel class="CountLine" hittest="false">
+              <Label id="sb_count2" class="Count" text="{s:text}" hittest="false" />
+              <Label id="sb_capacity2" class="Capacity" text="{s:text}" hittest="false" />
+            </Panel>
             <Panel id="sb_track2" class="Track Switchable" hittest="false">
               <Panel id="sb_fill2" class="Fill" hittest="false" />
             </Panel>
@@ -104,13 +139,18 @@
           <Label class="Arrow" text="›" hittest="false" />
         </Button>
           <Button id="sb_row3" class="ServerRow Switchable">
-          <Panel id="sb_thumb3" class="Thumb MapImage" hittest="false" />
+          <Panel id="sb_thumb3" class="Thumb MapImage" hittest="false">
+            <Label id="sb_placeholder3" class="Placeholder Switchable" text="—" hittest="false" />
+          </Panel>
           <Panel class="Names" hittest="false">
             <Label id="sb_name3" class="Name" text="{s:text}" hittest="false" />
             <Label id="sb_map3" class="MapName" text="{s:text}" hittest="false" />
           </Panel>
           <Panel class="Numbers" hittest="false">
-            <Label id="sb_count3" class="Count" text="{s:text}" hittest="false" />
+            <Panel class="CountLine" hittest="false">
+              <Label id="sb_count3" class="Count" text="{s:text}" hittest="false" />
+              <Label id="sb_capacity3" class="Capacity" text="{s:text}" hittest="false" />
+            </Panel>
             <Panel id="sb_track3" class="Track Switchable" hittest="false">
               <Panel id="sb_fill3" class="Fill" hittest="false" />
             </Panel>
@@ -118,29 +158,40 @@
           <Label class="Arrow" text="›" hittest="false" />
         </Button>
           <Button id="sb_row4" class="ServerRow Switchable">
-          <Panel id="sb_thumb4" class="Thumb MapImage" hittest="false" />
+          <Panel id="sb_thumb4" class="Thumb MapImage" hittest="false">
+            <Label id="sb_placeholder4" class="Placeholder Switchable" text="—" hittest="false" />
+          </Panel>
           <Panel class="Names" hittest="false">
             <Label id="sb_name4" class="Name" text="{s:text}" hittest="false" />
             <Label id="sb_map4" class="MapName" text="{s:text}" hittest="false" />
           </Panel>
           <Panel class="Numbers" hittest="false">
-            <Label id="sb_count4" class="Count" text="{s:text}" hittest="false" />
+            <Panel class="CountLine" hittest="false">
+              <Label id="sb_count4" class="Count" text="{s:text}" hittest="false" />
+              <Label id="sb_capacity4" class="Capacity" text="{s:text}" hittest="false" />
+            </Panel>
             <Panel id="sb_track4" class="Track Switchable" hittest="false">
               <Panel id="sb_fill4" class="Fill" hittest="false" />
             </Panel>
           </Panel>
           <Label class="Arrow" text="›" hittest="false" />
         </Button>
-          <Panel id="sb_empty" class="Empty Switchable"><Label id="sb_empty_text" class="EmptyTitle" text="{s:text}" hittest="false" /></Panel>
+          <Panel id="sb_empty" class="Empty Switchable">
+            <Panel class="EmptyContent">
+              <Label id="sb_empty_text" class="EmptyTitle" text="{s:text}" hittest="false" />
+              <Button id="sb_clear" class="Action Clear Switchable"><Label id="sb_clear_text" class="ActionText" text="{s:text}" hittest="false" /></Button>
+            </Panel>
+          </Panel>
+          <Label id="sb_notice" class="Notice Switchable" text="{s:text}" hittest="false" />
           <Panel class="Footer">
-            <Button id="sb_free" class="Action"><Label id="sb_free_text" class="ActionText" text="{s:text}" hittest="false" /></Button>
+            <Button id="sb_free" class="Action Switchable"><Label id="sb_free_text" class="ActionText" text="{s:text}" hittest="false" /></Button>
             <Panel id="sb_pager" class="Pager Switchable">
               <Button id="sb_prev" class="Step"><Label text="‹" hittest="false" /></Button>
               <Label id="sb_page" class="Page" text="{s:text}" hittest="false" />
               <Button id="sb_next" class="Step"><Label text="›" hittest="false" /></Button>
             </Panel>
             <Panel class="Spacer" hittest="false" />
-            <Button id="sb_refresh" class="Action"><Label id="sb_refresh_text" class="ActionText" text="{s:text}" hittest="false" /></Button>
+            <Button id="sb_refresh" class="Action Switchable"><Label id="sb_refresh_text" class="ActionText" text="{s:text}" hittest="false" /></Button>
             <Button id="sb_play" class="Action Primary"><Label id="sb_play_text" class="ActionText" text="{s:text}" hittest="false" /></Button>
           </Panel>
         </Panel>
@@ -156,13 +207,13 @@
           <Panel class="Fact"><Label id="sb_status_label" class="FactName" text="{s:text}" hittest="false" /><Label id="sb_status_value" class="FactValue" text="{s:text}" hittest="false" /></Panel>
           <Label id="sb_connect_hint" class="Hint" text="{s:text}" hittest="false" />
           <Label id="sb_connect" class="Command" text="{s:text}" hittest="false" />
+          <Label id="sb_detail_notice" class="Notice Switchable" text="{s:text}" hittest="false" />
           <Panel class="Footer">
             <Button id="sb_back" class="Action"><Label id="sb_back_text" class="ActionText" text="{s:text}" hittest="false" /></Button>
             <Panel class="Spacer" hittest="false" />
             <Button id="sb_chat" class="Action Primary"><Label id="sb_chat_text" class="ActionText" text="{s:text}" hittest="false" /></Button>
           </Panel>
         </Panel>
-        <Label id="sb_notice" class="Notice Switchable" text="{s:text}" hittest="false" />
       </Panel>
     </Panel>
   </Panel>

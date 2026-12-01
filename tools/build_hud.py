@@ -19,7 +19,7 @@ STYLE = Path("panorama/styles/custom_game/servers_browser.css")
 
 
 def map_views(image):
-    return (image.resize((129, 60), Image.Resampling.LANCZOS),
+    return (ImageOps.fit(image, (129, 60), method=Image.Resampling.LANCZOS),
             ImageOps.fit(image, (580, 117), method=Image.Resampling.LANCZOS))
 
 
