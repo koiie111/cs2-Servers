@@ -29,10 +29,10 @@ h2,h3,p {margin:0}
 .footer,.tools,.pager {display:flex;align-items:center;gap:8px}
 .footer {justify-content:space-between}
 .switch {display:flex;flex-wrap:wrap;gap:3px;margin-bottom:14px;padding:4px;background:#111719;border-radius:9px}
-.switch button {display:flex;align-items:center;gap:5px;flex:1 0 auto;justify-content:center;background:transparent;color:var(--muted);border:1px solid transparent;padding:6px 5px;font-size:13px}
-.switch b {font-weight:500;font-variant-numeric:tabular-nums;color:#c9d6be}
+.switch button {display:flex;align-items:center;gap:6px;flex:1 0 auto;justify-content:center;background:transparent;color:var(--muted);border:1px solid transparent;padding:6px 3px;font-size:13px}
+.switch b {min-width:19px;padding:0 4px;line-height:18px;border-radius:6px;background:#344043;color:#e3eae8;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;text-align:center}
 .switch button[aria-pressed=true],.free-filter[aria-pressed=true] {background:#354234;color:var(--lime);border-color:#54644c}
-.switch button[aria-pressed=true] b {color:var(--lime)}
+.switch button[aria-pressed=true] b {background:var(--lime);color:#25321b}
 .grid,.server {display:grid;grid-template-columns:104px minmax(0,1fr) 100px 20px;align-items:center;gap:14px}
 .grid {margin:0 11px 6px}
 .grid button {border:0;background:transparent;padding:0;color:var(--muted);font-size:12px;letter-spacing:.7px;text-align:left;border-radius:2px;font-weight:700}
