@@ -1,10 +1,12 @@
-﻿﻿using CounterStrikeSharp.API;
+﻿using System.Globalization;
+using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Attributes.Registration;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Extensions;
 using CounterStrikeSharp.API.Modules.Timers;
+using Microsoft.Extensions.Logging;
 using Servers.Config;
 using Servers.Services;
 
@@ -15,157 +17,206 @@ namespace Servers;
 public class Servers : BasePlugin, IPluginConfig<PluginConfig>
 {
     public override string ModuleName => "Servers";
-    public override string ModuleVersion => "1.2.1";
+    public override string ModuleVersion => "1.2.2";
     public override string ModuleAuthor => "TICHOJEBEC";
 
     public PluginConfig Config { get; set; } = new();
 
-    private Localization _l = null!;
-    private ServerQuery _query = null!;
     private readonly HashSet<string> _registered = new(StringComparer.OrdinalIgnoreCase);
-
+    private RuntimeState? _state;
     private Timer? _advertTimer;
+    private int _mapGeneration;
+    private CultureInfo _chatCulture = CultureInfo.InvariantCulture;
+
+    private sealed record Endpoint(string Name, string Address, string AliaseAdress, int Port);
+
+    private sealed class RuntimeState(PluginConfig config, Localization localization, CultureInfo chatCulture)
+    {
+        private readonly CancellationTokenSource _lifetime = new();
+
+        public Endpoint[] Endpoints { get; } = config.Servers.Select(endpoint =>
+            new Endpoint(endpoint.Name, endpoint.Address, endpoint.AliaseAdress, endpoint.Port)).ToArray();
+        public bool CountBots { get; } = config.CountBots;
+        public string Header { get; } = Chat.ApplyColors($"{config.ChatPrefix} {localization["Servers.Header"]}") + Chat.DefaultColor;
+        public string OnlineFormat { get; } = Chat.ApplyColors($"{config.ChatPrefix} {localization["Servers.Line.Online"]}");
+        public Localization Localization { get; } = localization;
+        public ServerQuery Query { get; } = new(config.QueryTimeoutMs, config.CacheTtlSeconds);
+
+        public CancellationToken Token => _lifetime.Token;
+
+        public async Task StopAsync()
+        {
+            using (_lifetime)
+                await _lifetime.CancelAsync().ConfigureAwait(false);
+        }
+
+        public int ShownPlayers(ServerQuery.QueryResult result) =>
+            CountBots ? result.Players : Math.Max(0, result.Players - result.Bots);
+
+        public string FormatLine(int index, Endpoint endpoint, ServerQuery.QueryResult result, bool advert)
+        {
+            var address = string.IsNullOrEmpty(endpoint.AliaseAdress) ? endpoint.Address : endpoint.AliaseAdress;
+            var line = string.Format(chatCulture, OnlineFormat, index, endpoint.Name, result.Map,
+                ShownPlayers(result), result.MaxPlayers, address, endpoint.Port);
+            // The broadcast path also expands color tokens from substituted values.
+            return (advert ? Chat.ApplyColors(line) : line) + Chat.DefaultColor;
+        }
+    }
 
     public void OnConfigParsed(PluginConfig config)
     {
-        if (config.QueryTimeoutMs < 200) config.QueryTimeoutMs = 200;
-        if (config.QueryTimeoutMs > 5000) config.QueryTimeoutMs = 5000;
-        if (config.CacheTtlSeconds < 0) config.CacheTtlSeconds = 0;
-        if (config.CacheTtlSeconds > 30) config.CacheTtlSeconds = 30;
+        NormalizeConfig(config);
+        Config = config;
+    }
 
-        if (config.AdvertIntervalSeconds < 0) config.AdvertIntervalSeconds = 0;
-        if (config.AdvertIntervalSeconds > 3600) config.AdvertIntervalSeconds = 3600;
+    private static void NormalizeConfig(PluginConfig config)
+    {
+        config.QueryTimeoutMs = Math.Clamp(config.QueryTimeoutMs, 200, 5000);
+        config.CacheTtlSeconds = Math.Clamp(config.CacheTtlSeconds, 0, 30);
+        config.AdvertIntervalSeconds = Math.Clamp(config.AdvertIntervalSeconds, 0, 3600);
 
         if (string.IsNullOrWhiteSpace(config.ChatPrefix)
             || config.ChatPrefix.Contains("Servers", StringComparison.OrdinalIgnoreCase)
-            || config.ChatPrefix.Contains("Сервера", StringComparison.OrdinalIgnoreCase)
+            || config.ChatPrefix.Contains("РЎРµСЂРІРµСЂР°", StringComparison.OrdinalIgnoreCase)
             || config.ChatPrefix.Contains("!servers", StringComparison.OrdinalIgnoreCase))
         {
             config.ChatPrefix = " {green}[!servers]{default}";
         }
-        if (config.CommandNames.Length == 0) config.CommandNames = new[] { "servers" };
+        if (config.CommandNames is not { Length: > 0 }) config.CommandNames = new[] { "servers" };
         if (string.IsNullOrWhiteSpace(config.Language)) config.Language = "en";
-        
+
         config.Servers ??= new List<ServerEndpoint>();
 
-        foreach (var ep in config.Servers)
+        foreach (var endpoint in config.Servers)
         {
-            if (string.IsNullOrWhiteSpace(ep.Name)) ep.Name = "Server";
-            if (string.IsNullOrWhiteSpace(ep.Address)) throw new Exception($"Server '{ep.Name}' has empty Address.");
-            if (string.IsNullOrWhiteSpace(ep.AliaseAdress)) throw new Exception($"Server '{ep.Name}' has empty Address Aliase.");
-            if (ep.Port is < 1 or > 65535) throw new Exception($"Server '{ep.Name}' has invalid Port: {ep.Port}");
+            if (string.IsNullOrWhiteSpace(endpoint.Name)) endpoint.Name = "Server";
+            if (string.IsNullOrWhiteSpace(endpoint.Address)) throw new ArgumentException($"Server '{endpoint.Name}' has empty Address.");
+            if (string.IsNullOrWhiteSpace(endpoint.AliaseAdress)) throw new ArgumentException($"Server '{endpoint.Name}' has empty Address Aliase.");
+            if (endpoint.Port is < 1 or > 65535) throw new ArgumentException($"Server '{endpoint.Name}' has invalid Port: {endpoint.Port}");
         }
-
-        Config = config;
     }
 
     public override void Load(bool hotReload)
     {
-        var langDir = Path.Combine(ModuleDirectory, "lang");
-        _l = new Localization(langDir, Config.Language);
-        _query = new ServerQuery(Config.QueryTimeoutMs, Config.CacheTtlSeconds);
-
+        _chatCulture = CultureInfo.CurrentCulture;
         foreach (var name in Config.CommandNames)
-            RegisterCommandOnce(name, "Shows the list of servers", OnCmdServers);
+        {
+            if (!string.IsNullOrWhiteSpace(name) && _registered.Add(name))
+                AddCommand(name, "Shows the list of servers", OnCmdServers);
+        }
 
-        StartAdvertTimer();
+        ApplyConfig(Config, CreateState(Config));
+        RegisterListener<Listeners.OnMapEnd>(() => _mapGeneration++);
     }
 
-    private void StartAdvertTimer()
+    public override void Unload(bool hotReload)
     {
-        _advertTimer?.Kill();
+        StopAdvertTimer();
+        var previous = _state;
+        _state = null;
+        if (previous != null) _ = StopStateAsync(previous);
+    }
 
-        if (Config.AdvertIntervalSeconds > 0)
+    private RuntimeState CreateState(PluginConfig config) =>
+        new(config, new Localization(Path.Combine(ModuleDirectory, "lang"), config.Language), _chatCulture);
+
+    private void ApplyConfig(PluginConfig config, RuntimeState state)
+    {
+        var previous = _state;
+        Config = config;
+        _state = state;
+        RestartAdvertTimer();
+        if (previous != null) _ = StopStateAsync(previous);
+    }
+
+    private async Task StopStateAsync(RuntimeState state)
+    {
+        try
         {
-            _advertTimer = AddTimer((float)Config.AdvertIntervalSeconds, OnAdvertTick, TimerFlags.REPEAT);
+            await state.StopAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not cancel pending Servers requests");
         }
     }
 
-    private void RegisterCommandOnce(string name, string help, CommandInfo.CommandCallback callback)
+    private void StopAdvertTimer()
     {
-        if (string.IsNullOrWhiteSpace(name)) return;
-        if (_registered.Contains(name)) return;
-        AddCommand(name, help, callback);
-        _registered.Add(name);
+        if (_advertTimer is not { } timer) return;
+        timer.Kill();
+        Timers.Remove(timer);
+        _advertTimer = null;
     }
 
-    private string Pref(string s) => $"{Config.ChatPrefix} {s}";
-
-    private int GetShownPlayers(ServerQuery.QueryResult queryResult) => Config.CountBots
-        ? queryResult.Players
-        : Math.Max(0, queryResult.Players - queryResult.Bots);
+    private void RestartAdvertTimer()
+    {
+        StopAdvertTimer();
+        if (Config.AdvertIntervalSeconds > 0)
+            _advertTimer = AddTimer(Config.AdvertIntervalSeconds, () => QueueResponse(null, null), TimerFlags.REPEAT);
+    }
 
     private void OnCmdServers(CCSPlayerController? caller, CommandInfo info)
     {
-        if (!Chat.ValidateCaller(caller)) return;
-        var player = caller!;
-
-        var eps = Config.Servers.ToArray();
-
-        _ = Task.Run(async () =>
-        {
-            var tasks = eps.Select(async (ep, i) =>
-            {
-                var qr = await _query.QueryAsync(ep).ConfigureAwait(false);
-                return new { Index = i + 1, Ep = ep, Q = qr };
-            });
-            var results = (await Task.WhenAll(tasks).ConfigureAwait(false))
-                .Where(r => r.Q.Ok)
-                .ToArray();
-
-            Server.NextFrame(() =>
-            {
-                if (player is not { IsValid: true }) return;
-
-                Chat.ToPlayer(player, Pref(_l["Servers.Header"]));
-                foreach (var r in results)
-                {
-                    var shownPlayers = GetShownPlayers(r.Q);
-
-                    // Используем алиас вместо IP адреса
-                    var displayAddress = string.IsNullOrEmpty(r.Ep.AliaseAdress)
-                        ? r.Ep.Address
-                        : r.Ep.AliaseAdress;
-
-                    Chat.ToPlayer(player, Pref(_l["Servers.Line.Online"]),
-                        r.Index, r.Ep.Name, r.Q.Map, shownPlayers, r.Q.MaxPlayers, displayAddress, r.Ep.Port);
-                }
-            });
-        });
+        if (!Chat.ValidateCaller(caller) || caller!.UserId is not int userId) return;
+        QueueResponse(caller.Slot, userId);
     }
 
-    private void OnAdvertTick()
+    private void QueueResponse(int? slot, int? userId)
     {
-        var eps = Config.Servers.ToArray();
+        if (_state is not { } state) return;
+        var token = state.Token;
+        var mapGeneration = _mapGeneration;
 
         _ = Task.Run(async () =>
         {
-            var tasks = eps.Select(async ep =>
+            try
             {
-                var qr = await _query.QueryAsync(ep).ConfigureAwait(false);
-                return new { Ep = ep, Q = qr };
-            });
+                token.ThrowIfCancellationRequested();
+                var results = await Task.WhenAll(state.Endpoints.Select(endpoint =>
+                    state.Query.QueryAsync(endpoint.Address, endpoint.Port, token))).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
 
-            var results = await Task.WhenAll(tasks).ConfigureAwait(false);
-            var online = results
-                .Where(r => r.Q.Ok && GetShownPlayers(r.Q) > 0)
-                .ToArray();
-            if (online.Length == 0) return;
+                if (slot is int playerSlot)
+                {
+                    var lines = new List<string>(results.Length + 1) { state.Header };
+                    for (var i = 0; i < results.Length; i++)
+                    {
+                        if (results[i].Ok)
+                            lines.Add(state.FormatLine(i + 1, state.Endpoints[i], results[i], advert: false));
+                    }
 
-            var pick = online[Random.Shared.Next(online.Length)];
-            var shownPlayers = GetShownPlayers(pick.Q);
+                    Server.NextFrame(() =>
+                    {
+                        if (_state != state || _mapGeneration != mapGeneration) return;
+                        var player = Utilities.GetPlayerFromSlot(playerSlot);
+                        if (!Chat.ValidateCaller(player) || player!.UserId != userId) return;
+                        foreach (var line in lines) player.PrintToChat(line);
+                    });
+                }
+                else
+                {
+                    var online = Enumerable.Range(0, results.Length)
+                        .Where(i => results[i].Ok && state.ShownPlayers(results[i]) > 0)
+                        .ToArray();
+                    if (online.Length == 0) return;
+                    var pick = online[Random.Shared.Next(online.Length)];
+                    var line = state.FormatLine(0, state.Endpoints[pick], results[pick], advert: true);
 
-            // Используем алиас вместо IP адреса
-            var displayAddress = string.IsNullOrEmpty(pick.Ep.AliaseAdress)
-                ? pick.Ep.Address
-                : pick.Ep.AliaseAdress;
-
-            Server.NextFrame(() =>
+                    Server.NextFrame(() =>
+                    {
+                        if (_state == state && _mapGeneration == mapGeneration)
+                            Server.PrintToChatAll(line);
+                    });
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                Chat.ToAllFmt(Pref(_l["Servers.Line.Online"]),
-                    0, pick.Ep.Name, pick.Q.Map, shownPlayers, pick.Q.MaxPlayers,
-                    displayAddress, pick.Ep.Port);
-            });
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Could not prepare the Servers chat response");
+            }
         });
     }
 
@@ -173,17 +224,31 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
     [RequiresPermissions("@css/root")]
     public void OnReloadConfig(CCSPlayerController? player, CommandInfo cmd)
     {
-        Config.Reload();
-        StartAdvertTimer();
-        cmd.ReplyToCommand(_l["Servers.Reload.Done"]);
+        var candidate = new PluginConfig();
+        RuntimeState state;
+        try
+        {
+            candidate.Reload();
+            NormalizeConfig(candidate);
+            state = CreateState(candidate);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not reload the Servers configuration");
+            cmd.ReplyToCommand("Could not reload the Servers configuration. See the server log.");
+            return;
+        }
+
+        ApplyConfig(candidate, state);
+        cmd.ReplyToCommand(state.Localization["Servers.Reload.Done"]);
     }
 
-    [ConsoleCommand("servers_reset_config", "Resets the Servers plugin config to defaults (in-memory)")]
+    [ConsoleCommand("servers_reset_config", "Writes the active Servers configuration to disk")]
     [RequiresPermissions("@css/root")]
     public void OnResetConfig(CCSPlayerController? player, CommandInfo cmd)
     {
         Config.Update();
-        StartAdvertTimer();
-        cmd.ReplyToCommand(_l["Servers.Reset.Done"]);
+        RestartAdvertTimer();
+        cmd.ReplyToCommand(_state!.Localization["Servers.Reset.Done"]);
     }
 }
