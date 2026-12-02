@@ -13,6 +13,8 @@ public class PluginConfig : BasePluginConfig
     [JsonPropertyName("AdvertIntervalSeconds")] public int AdvertIntervalSeconds { get; set; } = 120;
     
     [JsonPropertyName("CountBots")] public bool CountBots { get; set; } = true;
+    [JsonPropertyName("EnablePanoramaHud")] public bool EnablePanoramaHud { get; set; } = false;
+    [JsonPropertyName("HudTimeoutSeconds")] public int HudTimeoutSeconds { get; set; } = 60;
 
     [JsonPropertyName("Servers")] public List<ServerEndpoint> Servers { get; set; } = new()
     {
@@ -27,4 +29,5 @@ public class ServerEndpoint
     public string Address { get; set; } = "127.0.0.1";
     public string AliaseAdress { get; set; } = "127.0.0.1";
     public int Port { get; set; } = 27015;
+    public string Mode { get; set; } = "";
 }

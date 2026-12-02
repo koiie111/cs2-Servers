@@ -14,10 +14,10 @@ using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
 
 namespace Servers;
 
-public class Servers : BasePlugin, IPluginConfig<PluginConfig>
+public partial class Servers : BasePlugin, IPluginConfig<PluginConfig>
 {
     public override string ModuleName => "Servers";
-    public override string ModuleVersion => "1.2.2";
+    public override string ModuleVersion => "1.3.0";
     public override string ModuleAuthor => "TICHOJEBEC";
 
     public PluginConfig Config { get; set; } = new();
@@ -28,35 +28,62 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
     private int _mapGeneration;
     private CultureInfo _chatCulture = CultureInfo.InvariantCulture;
 
-    private sealed record Endpoint(string Name, string Address, string AliaseAdress, int Port);
-
     private sealed class RuntimeState(PluginConfig config, Localization localization, CultureInfo chatCulture)
     {
         private readonly CancellationTokenSource _lifetime = new();
 
-        public Endpoint[] Endpoints { get; } = config.Servers.Select(endpoint =>
-            new Endpoint(endpoint.Name, endpoint.Address, endpoint.AliaseAdress, endpoint.Port)).ToArray();
+        public BrowserEndpoint[] Endpoints { get; } = config.Servers.Select((endpoint, index) =>
+            new BrowserEndpoint(index, BrowserModel.Clean(endpoint.Name), endpoint.Address, endpoint.AliaseAdress, endpoint.Port, endpoint.Mode)).ToArray();
         public bool CountBots { get; } = config.CountBots;
         public string Header { get; } = Chat.ApplyColors($"{config.ChatPrefix} {localization["Servers.Header"]}") + Chat.DefaultColor;
         public string OnlineFormat { get; } = Chat.ApplyColors($"{config.ChatPrefix} {localization["Servers.Line.Online"]}");
         public Localization Localization { get; } = localization;
         public ServerQuery Query { get; } = new(config.QueryTimeoutMs, config.CacheTtlSeconds);
+        private readonly object _snapshotGate = new();
+        private Task<BrowserSnapshot>? _snapshotTask;
+        private long _snapshotAt;
+        private BrowserSnapshot? _snapshot;
+
+        public Task<BrowserSnapshot> SnapshotAsync()
+        {
+            lock (_snapshotGate)
+            {
+                if (_snapshotTask is { IsCompleted: false }) return _snapshotTask;
+                if (_snapshot != null && config.CacheTtlSeconds > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(_snapshotAt).TotalSeconds <= config.CacheTtlSeconds)
+                    return Task.FromResult(_snapshot);
+                return _snapshotTask = Task.Run(async () =>
+                {
+                    var results = await Task.WhenAll(Endpoints.Select(e => Query.QueryAsync(e.Address, e.Port, Token))).ConfigureAwait(false);
+                    Token.ThrowIfCancellationRequested();
+                    var snapshot = BrowserModel.Snapshot(Endpoints, results, CountBots);
+                    lock (_snapshotGate)
+                    {
+                        _snapshot = snapshot;
+                        _snapshotAt = System.Diagnostics.Stopwatch.GetTimestamp();
+                    }
+                    return snapshot;
+                }, Token);
+            }
+        }
 
         public CancellationToken Token => _lifetime.Token;
 
         public async Task StopAsync()
         {
-            using (_lifetime)
-                await _lifetime.CancelAsync().ConfigureAwait(false);
+            // Keep Token readable by late completion handlers after cancellation. No wait handle
+            // is allocated; the source is collected with this retired immutable runtime.
+            await _lifetime.CancelAsync().ConfigureAwait(false);
         }
 
         public int ShownPlayers(ServerQuery.QueryResult result) =>
             CountBots ? result.Players : Math.Max(0, result.Players - result.Bots);
 
-        public string FormatLine(int index, Endpoint endpoint, ServerQuery.QueryResult result, bool advert)
+        public string FormatLine(int index, BrowserEndpoint endpoint, ServerQuery.QueryResult result, bool advert)
         {
             var address = string.IsNullOrEmpty(endpoint.AliaseAdress) ? endpoint.Address : endpoint.AliaseAdress;
-            var line = string.Format(chatCulture, OnlineFormat, index, endpoint.Name, result.Map,
+            if (address.Contains(':') && !address.StartsWith('[')) address = "[" + address + "]";
+            address = BrowserModel.Clean(address);
+            var line = string.Format(chatCulture, OnlineFormat, index, endpoint.Name, BrowserModel.Clean(result.Map),
                 ShownPlayers(result), result.MaxPlayers, address, endpoint.Port);
             // The broadcast path also expands color tokens from substituted values.
             return (advert ? Chat.ApplyColors(line) : line) + Chat.DefaultColor;
@@ -74,6 +101,7 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
         config.QueryTimeoutMs = Math.Clamp(config.QueryTimeoutMs, 200, 5000);
         config.CacheTtlSeconds = Math.Clamp(config.CacheTtlSeconds, 0, 30);
         config.AdvertIntervalSeconds = Math.Clamp(config.AdvertIntervalSeconds, 0, 3600);
+        config.HudTimeoutSeconds = Math.Clamp(config.HudTimeoutSeconds, 10, 300);
 
         if (string.IsNullOrWhiteSpace(config.ChatPrefix)
             || config.ChatPrefix.Contains("Servers", StringComparison.OrdinalIgnoreCase)
@@ -91,7 +119,8 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
         {
             if (string.IsNullOrWhiteSpace(endpoint.Name)) endpoint.Name = "Server";
             if (string.IsNullOrWhiteSpace(endpoint.Address)) throw new ArgumentException($"Server '{endpoint.Name}' has empty Address.");
-            if (string.IsNullOrWhiteSpace(endpoint.AliaseAdress)) throw new ArgumentException($"Server '{endpoint.Name}' has empty Address Aliase.");
+            endpoint.AliaseAdress ??= "";
+            endpoint.Mode ??= "";
             if (endpoint.Port is < 1 or > 65535) throw new ArgumentException($"Server '{endpoint.Name}' has invalid Port: {endpoint.Port}");
         }
     }
@@ -104,15 +133,19 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
         {
             if (!string.IsNullOrWhiteSpace(name) && _registered.Add(name))
                 AddCommand(name, "Shows the list of servers", OnCmdServers);
+            if (!string.IsNullOrWhiteSpace(name) && !name.StartsWith("css_", StringComparison.OrdinalIgnoreCase) && _registered.Add("css_" + name))
+                AddCommand("css_" + name, "Shows the list of servers", OnCmdServers);
         }
 
         ApplyConfig(Config, state);
-        RegisterListener<Listeners.OnMapEnd>(() => _mapGeneration++);
+        LoadHud();
+        RegisterListener<Listeners.OnMapEnd>(() => { _mapGeneration++; ResetHud(); });
     }
 
     public override void Unload(bool hotReload)
     {
         StopAdvertTimer();
+        ResetHud();
         var previous = _state;
         _state = null;
         if (previous != null) _ = StopStateAsync(previous);
@@ -120,10 +153,10 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
 
     private RuntimeState CreateState(PluginConfig config)
     {
-        var localization = new Localization(Path.Combine(ModuleDirectory, "lang"), config.Language);
+        var localization = new Localization(Path.Combine(ModuleDirectory, "lang"), config.Language, config.EnablePanoramaHud);
         var state = new RuntimeState(config, localization, _chatCulture);
         // Exercise the configured prefix and template with the same argument types used for live replies.
-        var endpoint = state.Endpoints.FirstOrDefault() ?? new Endpoint("Server", "localhost", "", 27015);
+        var endpoint = state.Endpoints.FirstOrDefault() ?? new BrowserEndpoint(0, "Server", "localhost", "", 27015, "");
         state.FormatLine(1, endpoint, new ServerQuery.QueryResult(), advert: false);
         return state;
     }
@@ -131,9 +164,16 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
     private void ApplyConfig(PluginConfig config, RuntimeState state)
     {
         var previous = _state;
+        ResetHud(destroySurface: !config.EnablePanoramaHud);
         Config = config;
         _state = state;
         RestartAdvertTimer();
+        if (config.EnablePanoramaHud)
+        {
+            WarmHudCode();
+            if (!_surface.NativeReady) PrepareHudNative();
+        }
+        ScheduleHudPreparation();
         if (previous != null) _ = StopStateAsync(previous);
     }
 
@@ -167,7 +207,7 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
     private void OnCmdServers(CCSPlayerController? caller, CommandInfo info)
     {
         if (!Chat.ValidateCaller(caller) || caller!.UserId is not int userId) return;
-        QueueResponse(caller.Slot, userId);
+        if (!Config.EnablePanoramaHud || !OpenHud(caller)) QueueResponse(caller.Slot, userId);
     }
 
     private void QueueResponse(int? slot, int? userId)
@@ -181,17 +221,17 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
             try
             {
                 token.ThrowIfCancellationRequested();
-                var results = await Task.WhenAll(state.Endpoints.Select(endpoint =>
-                    state.Query.QueryAsync(endpoint.Address, endpoint.Port, token))).ConfigureAwait(false);
+                var snapshot = await state.SnapshotAsync().ConfigureAwait(false);
+                var entries = snapshot.Entries;
                 token.ThrowIfCancellationRequested();
 
                 if (slot is int playerSlot)
                 {
-                    var lines = new List<string>(results.Length + 1) { state.Header };
-                    for (var i = 0; i < results.Length; i++)
+                    var lines = new List<string>(entries.Length + 1) { state.Header };
+                    foreach (var entry in entries)
                     {
-                        if (results[i].Ok)
-                            lines.Add(state.FormatLine(i + 1, state.Endpoints[i], results[i], advert: false));
+                        if (entry.Result.Ok)
+                            lines.Add(state.FormatLine(entry.Endpoint.Index + 1, entry.Endpoint, entry.Result, advert: false));
                     }
 
                     Server.NextFrame(() =>
@@ -204,12 +244,11 @@ public class Servers : BasePlugin, IPluginConfig<PluginConfig>
                 }
                 else
                 {
-                    var online = Enumerable.Range(0, results.Length)
-                        .Where(i => results[i].Ok && state.ShownPlayers(results[i]) > 0)
+                    var online = entries.Where(entry => entry.Result.Ok && entry.ShownPlayers > 0)
                         .ToArray();
                     if (online.Length == 0) return;
                     var pick = online[Random.Shared.Next(online.Length)];
-                    var line = state.FormatLine(0, state.Endpoints[pick], results[pick], advert: true);
+                    var line = state.FormatLine(0, pick.Endpoint, pick.Result, advert: true);
 
                     Server.NextFrame(() =>
                     {

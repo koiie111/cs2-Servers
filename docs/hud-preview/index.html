@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Серверы 4ill · Макет HUD</title>
+  <link rel="stylesheet" href="preview.css">
+  <script src="preview.js" defer></script>
+</head>
+<body>
+  <main>
+    <section id="hud" aria-labelledby="title"></section>
+    <button id="open" class="primary" hidden>Открыть серверы</button>
+    <aside aria-label="Управление макетом">
+      <strong>Макет</strong>
+      <label>Сценарий <select id="scenario">
+        <option value="standard">Обычный</option><option value="loading">Первое открытие</option>
+        <option value="offline">Все без ответа</option>
+        <option value="empty">Список пуст</option><option value="custom">Кастомные карты</option>
+
+      </select></label>
+    </aside>
+  </main>
+</body>
+</html>
