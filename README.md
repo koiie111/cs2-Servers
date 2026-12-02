@@ -15,7 +15,7 @@
 
 ## 📜 About the Plugin
 
-A **Counter-Strike 2 plugin** for **CounterStrikeSharp** that shows the status of your server network (map, players, slots, online/offline).  
+A **Counter-Strike 2 plugin** for **CounterStrikeSharp** that shows the status of your reachable servers (map, players, slots, and connection address).
 Useful for communities with multiple servers.
 
 <p align="center">
@@ -36,8 +36,9 @@ The plugin supports:
 ## 🔹 Commands
 
 1. **`servers`** – *Show servers list*
-    - Displays all configured servers with name, map, player count, and status.
-    - If a server is unreachable, shows it as offline.
+    - Displays reachable servers in configuration order with name, map, player count, and connection address.
+2. **`servers_reload_config`** (`@css/root`) – Reloads settings and restarts the broadcast timer. Command aliases are registered when the plugin loads.
+3. **`servers_reset_config`** (`@css/root`) – Writes the active configuration to disk and restarts the broadcast timer.
 
 ---
 
@@ -61,7 +62,7 @@ The plugin supports:
 Config is generated on first run:
 ```json
 {
-  "ChatPrefix": "[SERVERS]",
+  "ChatPrefix": " {green}[!servers]{default}",
   "CommandNames": [ "servers" ],
   "QueryTimeoutMs": 900,
   "CacheTtlSeconds": 5,
@@ -69,8 +70,8 @@ Config is generated on first run:
   "Language": "en",
   "CountBots": true,
   "Servers": [
-    { "Name": "Public #1", "Address": "127.0.0.1", "Port": 27015 },
-    { "Name": "Public #2", "Address": "127.0.0.1", "Port": 27016 }
+    { "Name": "Public #1", "Address": "127.0.0.1", "AliaseAdress": "127.0.0.1", "Port": 27015 },
+    { "Name": "Public #2", "Address": "127.0.0.1", "AliaseAdress": "127.0.0.1", "Port": 27016 }
   ]
 }
 ```
@@ -82,7 +83,7 @@ Config is generated on first run:
 - **AdvertIntervalSeconds** – how often (in seconds) a random online server is advertised to all players (0 = disabled).
 - **Language** – `en` or `sk`.
 - **CountBots** – if true, bot players are counted in totals (default: true).
-- **Servers** – list of endpoints (IP/host + port).
+- **Servers** – list of endpoints. `Address` is used for queries and `AliaseAdress` is shown to players alongside `Port`.
 
 ---
 

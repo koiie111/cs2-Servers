@@ -1,5 +1,4 @@
-﻿using CounterStrikeSharp.API;
-using CounterStrikeSharp.API.Core;
+﻿using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 
 namespace Servers.Services;
@@ -32,7 +31,9 @@ public static class Chat
         ["orange"] = ChatColors.Orange
     };
 
-    private static string ApplyColors(string? text)
+    public static char DefaultColor => ChatColors.Default;
+
+    public static string ApplyColors(string? text)
     {
         if (string.IsNullOrEmpty(text)) return string.Empty;
         var t = text;
@@ -41,31 +42,7 @@ public static class Chat
         return t;
     }
 
-    private static void ToAll(string message, bool ensureReset = true)
-    {
-        var msg = ApplyColors(message);
-        if (ensureReset) msg += ChatColors.Default;
-        Server.PrintToChatAll(msg);
-    }
-
-    public static void ToAllFmt(string fmt, params object[] args)
-    {
-        var templ = ApplyColors(fmt);
-        var msg = args.Length == 0 ? templ : string.Format(templ, args);
-        ToAll(msg);
-    }
-
-    public static void ToPlayer(CCSPlayerController player, string fmt, params object[] args)
-    {
-        var templ = ApplyColors(fmt);
-        var msg = args.Length == 0 ? templ : string.Format(templ, args);
-        msg += ChatColors.Default;
-        player.PrintToChat(msg);
-    }
-
     public static bool ValidateCaller(CCSPlayerController? caller)
         => caller is { IsValid: true } && !caller.IsBot && !caller.IsHLTV;
 
-    public static string Name(CCSPlayerController player)
-        => string.IsNullOrWhiteSpace(player.PlayerName) ? "Unknown" : player.PlayerName;
 }

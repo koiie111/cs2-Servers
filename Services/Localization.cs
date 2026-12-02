@@ -9,8 +9,12 @@ public class Localization
     public Localization(string langDirectory, string defaultLanguage = "en")
     {
         var file = Path.Combine(langDirectory, $"{defaultLanguage}.json");
-        if (File.Exists(file))
-            Load(file);
+        Load(file);
+        foreach (var key in new[] { "Servers.Header", "Servers.Line.Online" })
+        {
+            if (!_strings.TryGetValue(key, out var value) || value is null)
+                throw new InvalidDataException($"Missing translation '{key}' in '{file}'.");
+        }
     }
 
     private void Load(string file)
