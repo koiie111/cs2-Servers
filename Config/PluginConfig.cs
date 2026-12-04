@@ -1,4 +1,5 @@
-﻿using System.Text.Json.Serialization;
+﻿using System.Collections.ObjectModel;
+using System.Text.Json.Serialization;
 using CounterStrikeSharp.API.Core;
 
 namespace Servers.Config;
@@ -12,15 +13,34 @@ public class PluginConfig : BasePluginConfig
     [JsonPropertyName("CacheTtlSeconds")] public int CacheTtlSeconds { get; set; } = 5;
     [JsonPropertyName("AdvertIntervalSeconds")] public int AdvertIntervalSeconds { get; set; } = 120;
     
-    [JsonPropertyName("CountBots")] public bool CountBots { get; set; } = true;
+    // Keep the legacy key readable by both JSON and TOML. Online counts always exclude bots.
+    [JsonPropertyName("CountBots")] public bool CountBots { get => false; set { } }
     [JsonPropertyName("EnablePanoramaHud")] public bool EnablePanoramaHud { get; set; } = false;
     [JsonPropertyName("HudTimeoutSeconds")] public int HudTimeoutSeconds { get; set; } = 60;
 
-    [JsonPropertyName("Servers")] public List<ServerEndpoint> Servers { get; set; } = new()
+    [JsonPropertyName("Servers")] public Collection<ServerEndpoint> Servers { get; set; } = new ExampleServerEndpoints();
+
+    // Tomlyn appends [[Servers]] to the existing collection. Replace the examples on the first insert.
+    private sealed class ExampleServerEndpoints() : Collection<ServerEndpoint>(
+        [
+            new() { Name = "Public #1", Address = "127.0.0.1", AliaseAdress = "127.0.0.1", Port = 27015 },
+            new() { Name = "Public #2", Address = "127.0.0.1", AliaseAdress = "127.0.0.1", Port = 27016 }
+        ])
     {
-        new ServerEndpoint { Name = "Public #1", Address = "127.0.0.1", AliaseAdress = "127.0.0.1", Port = 27015 },
-        new ServerEndpoint { Name = "Public #2", Address = "127.0.0.1", AliaseAdress = "127.0.0.1", Port = 27016 }
-    };
+        private bool _hasExamples = true;
+
+        protected override void InsertItem(int index, ServerEndpoint item)
+        {
+            if (_hasExamples)
+            {
+                _hasExamples = false;
+                base.ClearItems();
+                index = 0;
+            }
+
+            base.InsertItem(index, item);
+        }
+    }
 }
 
 public class ServerEndpoint

@@ -73,7 +73,7 @@ internal static class BrowserModel
         "awp_lego_2_winter" => "AWP Lego 2 Winter", "bhop_emevaelx3" => "Bhop Emevaelx3", "aim_redline" => "Aim Redline", "sandstone_new" => "Sandstone",
         _ => Clean(map)
     };
-    internal static BrowserSnapshot Snapshot(BrowserEndpoint[] endpoints, ServerQuery.QueryResult[] results, bool countBots)
+    internal static BrowserSnapshot Snapshot(BrowserEndpoint[] endpoints, ServerQuery.QueryResult[] results)
     {
         var entries = new BrowserEntry[endpoints.Length];
         var totals = new int[10];
@@ -81,7 +81,7 @@ internal static class BrowserModel
         for (var i = 0; i < entries.Length; i++)
         {
             var result = results[i];
-            var shown = result.Ok ? countBots ? result.Players : Math.Max(0, result.Players - result.Bots) : 0;
+            var shown = result.HumanPlayers;
             entries[i] = new BrowserEntry(endpoints[i], result, shown);
             var mode = Mode(endpoints[i].Mode);
             totals[0] += shown;
