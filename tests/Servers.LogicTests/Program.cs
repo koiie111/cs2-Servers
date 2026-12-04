@@ -124,16 +124,79 @@ try
 }
 finally { Directory.Delete(localeRoot, recursive: true); }
 
-// Read legacy configurations with the same serializer settings as CounterStrikeSharp.
+// Read and write configurations with the same serializer settings as CounterStrikeSharp.
 var jsonOptions = new JsonSerializerOptions { WriteIndented = true, ReadCommentHandling = JsonCommentHandling.Skip };
-var jsonConfig = JsonSerializer.Deserialize<PluginConfig>("""{"CountBots":true,"Language":"ru"}""", jsonOptions)!;
-Check(!jsonConfig.CountBots && jsonConfig.Language == "ru", "Legacy JSON loads and disables bot counts");
-Check(!JsonSerializer.SerializeToElement(jsonConfig, jsonOptions).GetProperty("CountBots").GetBoolean(), "JSON saves CountBots as false");
-
 var tomlOptions = new TomlModelOptions { ConvertPropertyName = name => name };
-var tomlConfig = Toml.ToModel<PluginConfig>("CountBots = true\nLanguage = \"ru\"", options: tomlOptions);
-Check(!tomlConfig.CountBots && tomlConfig.Language == "ru", "Legacy TOML loads and disables bot counts");
-Check(Toml.ToModel(Toml.FromModel(tomlConfig, tomlOptions))["CountBots"] is false, "TOML saves CountBots as false");
+var legacyJson = """
+    {
+      "CountBots": true,
+      "Language": "ru",
+      "Servers": [
+        {"Name":"Public West","Address":"127.0.0.1","AliaseAdress":"west.example","Port":27023,"Mode":"mirage"},
+        {"Name":"Public East","Address":"127.0.0.2","AliaseAdress":"east.example","Port":27024}
+      ]
+    }
+    """;
+var legacyToml = """
+    CountBots = true
+    Language = "ru"
+
+    [[Servers]]
+    Name = "Public West"
+    Address = "127.0.0.1"
+    AliaseAdress = "west.example"
+    Port = 27023
+    Mode = "mirage"
+
+    [[Servers]]
+    Name = "Public East"
+    Address = "127.0.0.2"
+    AliaseAdress = "east.example"
+    Port = 27024
+    """;
+var expectedServers = new[]
+{
+    ("Public West", "127.0.0.1", "west.example", 27023, "mirage"),
+    ("Public East", "127.0.0.2", "east.example", 27024, "")
+};
+void CheckServerConfig(PluginConfig config, string stage)
+{
+    Check(!config.CountBots && config.Language == "ru", $"{stage}: legacy config loads and disables bot counts");
+    Check(config.Servers.Select(server => (server.Name, server.Address, server.AliaseAdress, server.Port, server.Mode))
+        .SequenceEqual(expectedServers), $"{stage}: config contains exactly the saved servers in order");
+}
+
+var jsonConfig = JsonSerializer.Deserialize<PluginConfig>(legacyJson, jsonOptions)!;
+CheckServerConfig(jsonConfig, "JSON first load");
+var tomlConfig = Toml.ToModel<PluginConfig>(legacyToml, options: tomlOptions);
+CheckServerConfig(tomlConfig, "TOML first load");
+
+for (var round = 1; round <= 2; round++)
+{
+    var savedJson = JsonSerializer.SerializeToElement(jsonConfig, jsonOptions);
+    Check(!savedJson.GetProperty("CountBots").GetBoolean(), "JSON saves CountBots as false");
+    jsonConfig = savedJson.Deserialize<PluginConfig>(jsonOptions)!;
+    CheckServerConfig(jsonConfig, $"JSON reload {round}");
+
+    var savedToml = Toml.FromModel(tomlConfig, tomlOptions);
+    Check(Toml.ToModel(savedToml)["CountBots"] is false, "TOML saves CountBots as false");
+    tomlConfig = Toml.ToModel<PluginConfig>(savedToml, options: tomlOptions);
+    CheckServerConfig(tomlConfig, $"TOML reload {round}");
+}
+
+var defaultPorts = new[] { 27015, 27016 };
+Check(JsonSerializer.Deserialize<PluginConfig>("{}", jsonOptions)!.Servers.Select(server => server.Port).SequenceEqual(defaultPorts),
+    "JSON without Servers keeps the example endpoints");
+Check(Toml.ToModel<PluginConfig>("", options: tomlOptions).Servers.Select(server => server.Port).SequenceEqual(defaultPorts),
+    "TOML without Servers keeps the example endpoints");
+var emptyJsonConfig = JsonSerializer.Deserialize<PluginConfig>("""{"Servers":[]}""", jsonOptions)!;
+Check(!emptyJsonConfig.Servers.Any() &&
+    !JsonSerializer.SerializeToElement(emptyJsonConfig, jsonOptions).Deserialize<PluginConfig>(jsonOptions)!.Servers.Any(),
+    "Explicitly empty JSON Servers stays empty after saving");
+var emptyTomlConfig = Toml.ToModel<PluginConfig>("Servers = []", options: tomlOptions);
+Check(!emptyTomlConfig.Servers.Any() &&
+    !Toml.ToModel<PluginConfig>(Toml.FromModel(emptyTomlConfig, tomlOptions), options: tomlOptions).Servers.Any(),
+    "Explicitly empty TOML Servers stays empty after saving");
 
 // Test the real UDP transport, including the challenge exchange, shared in-flight request,
 // positive TTL, zero TTL, timeouts, DNS failure and cancellation. The listener is loopback-only.

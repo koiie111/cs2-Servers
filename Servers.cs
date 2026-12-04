@@ -109,7 +109,7 @@ public partial class Servers : BasePlugin, IPluginConfig<PluginConfig>
         if (config.CommandNames is not { Length: > 0 }) config.CommandNames = new[] { "servers" };
         if (string.IsNullOrWhiteSpace(config.Language)) config.Language = "en";
 
-        config.Servers ??= new List<ServerEndpoint>();
+        config.Servers ??= [];
 
         foreach (var endpoint in config.Servers)
         {
