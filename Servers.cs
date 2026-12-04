@@ -34,7 +34,6 @@ public partial class Servers : BasePlugin, IPluginConfig<PluginConfig>
 
         public BrowserEndpoint[] Endpoints { get; } = config.Servers.Select((endpoint, index) =>
             new BrowserEndpoint(index, BrowserModel.Clean(endpoint.Name), endpoint.Address, endpoint.AliaseAdress, endpoint.Port, endpoint.Mode)).ToArray();
-        public bool CountBots { get; } = config.CountBots;
         public string Header { get; } = Chat.ApplyColors($"{config.ChatPrefix} {localization["Servers.Header"]}") + Chat.DefaultColor;
         public string OnlineFormat { get; } = Chat.ApplyColors($"{config.ChatPrefix} {localization["Servers.Line.Online"]}");
         public Localization Localization { get; } = localization;
@@ -55,7 +54,7 @@ public partial class Servers : BasePlugin, IPluginConfig<PluginConfig>
                 {
                     var results = await Task.WhenAll(Endpoints.Select(e => Query.QueryAsync(e.Address, e.Port, Token))).ConfigureAwait(false);
                     Token.ThrowIfCancellationRequested();
-                    var snapshot = BrowserModel.Snapshot(Endpoints, results, CountBots);
+                    var snapshot = BrowserModel.Snapshot(Endpoints, results);
                     lock (_snapshotGate)
                     {
                         _snapshot = snapshot;
@@ -75,16 +74,13 @@ public partial class Servers : BasePlugin, IPluginConfig<PluginConfig>
             await _lifetime.CancelAsync().ConfigureAwait(false);
         }
 
-        public int ShownPlayers(ServerQuery.QueryResult result) =>
-            CountBots ? result.Players : Math.Max(0, result.Players - result.Bots);
-
         public string FormatLine(int index, BrowserEndpoint endpoint, ServerQuery.QueryResult result, bool advert)
         {
             var address = string.IsNullOrEmpty(endpoint.AliaseAdress) ? endpoint.Address : endpoint.AliaseAdress;
             if (address.Contains(':') && !address.StartsWith('[')) address = "[" + address + "]";
             address = BrowserModel.Clean(address);
             var line = string.Format(chatCulture, OnlineFormat, index, endpoint.Name, BrowserModel.Clean(result.Map),
-                ShownPlayers(result), result.MaxPlayers, address, endpoint.Port);
+                result.HumanPlayers, result.MaxPlayers, address, endpoint.Port);
             // The broadcast path also expands color tokens from substituted values.
             return (advert ? Chat.ApplyColors(line) : line) + Chat.DefaultColor;
         }

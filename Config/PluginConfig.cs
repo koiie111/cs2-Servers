@@ -12,7 +12,8 @@ public class PluginConfig : BasePluginConfig
     [JsonPropertyName("CacheTtlSeconds")] public int CacheTtlSeconds { get; set; } = 5;
     [JsonPropertyName("AdvertIntervalSeconds")] public int AdvertIntervalSeconds { get; set; } = 120;
     
-    [JsonPropertyName("CountBots")] public bool CountBots { get; set; } = true;
+    // Keep the legacy key readable by both JSON and TOML. Online counts always exclude bots.
+    [JsonPropertyName("CountBots")] public bool CountBots { get => false; set { } }
     [JsonPropertyName("EnablePanoramaHud")] public bool EnablePanoramaHud { get; set; } = false;
     [JsonPropertyName("HudTimeoutSeconds")] public int HudTimeoutSeconds { get; set; } = 60;
 
