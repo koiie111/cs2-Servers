@@ -30,7 +30,7 @@ The plugin supports:
 - **Optional Panorama browser** with mode totals, available slots, sorting, pagination, map images and private connection details
 - **Safe multithreading** – queries are offloaded, chat runs on main thread
 - **Automatic broadcast** – every X seconds (configurable), a random online server is advertised in chat
-- **Option to ignore bots** – new `CountBots` config (default: true)
+- **Human player counts** in the server browser, chat list and automatic broadcasts
 
 ---
 
@@ -79,7 +79,7 @@ Config is generated on first run:
   "CacheTtlSeconds": 5,
   "AdvertIntervalSeconds": 120,
   "Language": "en",
-  "CountBots": true,
+  "CountBots": false,
   "EnablePanoramaHud": false,
   "HudTimeoutSeconds": 60,
   "Servers": [
@@ -95,7 +95,7 @@ Config is generated on first run:
 - **CacheTtlSeconds** – how long results are cached (0–30s).
 - **AdvertIntervalSeconds** – how often (in seconds) a random online server is advertised to all players (0 = disabled).
 - **Language** – `en`, `ru` or `sk`.
-- **CountBots** – if true, bot players are counted in totals (default: true).
+- **CountBots** – legacy JSON and TOML configs can contain either value. Player counts always exclude bots, and saving the config writes `false`. Slots occupied by bots still count toward server capacity.
 - **Servers** – list of endpoints. `Address` is used for queries and `AliaseAdress` is shown to players alongside `Port`.
 
 ---

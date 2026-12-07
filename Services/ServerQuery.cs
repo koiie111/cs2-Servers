@@ -62,7 +62,10 @@ public class ServerQuery(int timeoutMs, int cacheTtlSeconds)
         }
     }
 
-    public sealed record QueryResult(bool Ok = false, string Map = "unknown", int Players = 0, int MaxPlayers = 0, int Bots = 0);
+    public sealed record QueryResult(bool Ok = false, string Map = "unknown", int Players = 0, int MaxPlayers = 0, int Bots = 0)
+    {
+        internal int HumanPlayers => Ok ? Math.Max(0, Players - Bots) : 0;
+    }
 
     private static readonly QueryResult Offline = new();
     private static readonly byte[] InfoRequest = [0xff, 0xff, 0xff, 0xff, 0x54, .. "Source Engine Query\0"u8];

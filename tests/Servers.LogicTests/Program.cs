@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using System.Xml.Linq;
 using System.Text.RegularExpressions;
+using Servers.Config;
 using Servers.Services;
+using Tomlyn;
 
 var assertions = 0;
 void Check(bool condition, string message)
@@ -12,7 +15,7 @@ void Check(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
 }
 BrowserEndpoint Endpoint(int index, string mode = "", string name = "Same") => new(index, name, "127.0.0.1", "public.example", 27015, mode);
-BrowserSnapshot Snapshot(int count) => BrowserModel.Snapshot(Enumerable.Range(0, count).Select(i => Endpoint(i)).ToArray(), Enumerable.Range(0, count).Select(i => new ServerQuery.QueryResult(true, "de_mirage", i, 32)).ToArray(), true);
+BrowserSnapshot Snapshot(int count) => BrowserModel.Snapshot(Enumerable.Range(0, count).Select(i => Endpoint(i)).ToArray(), Enumerable.Range(0, count).Select(i => new ServerQuery.QueryResult(true, "de_mirage", i, 32)).ToArray());
 
 foreach (var count in new[] { 0, 1, 5, 6, 25 })
 {
@@ -33,14 +36,13 @@ var results = new[]
     new ServerQuery.QueryResult(true, "de_dust2", 0, 0),
     new ServerQuery.QueryResult(true, "de_mirage", 0, 10)
 };
-var snapshot = BrowserModel.Snapshot(endpoints, results, false);
-Check(snapshot.ModeTotals[0] == 2 && snapshot.ModeTotals[1] == 2 && snapshot.ModeTotals[8] == 0, "CountBots false totals and clamping");
+var snapshot = BrowserModel.Snapshot(endpoints, results);
+Check(snapshot.ModeTotals[0] == 2 && snapshot.ModeTotals[1] == 2 && snapshot.ModeTotals[8] == 0, "Human player totals and clamping");
 Check(snapshot.Entries[0].Percent == 20 && snapshot.Entries[0].Tone == "Low" && !snapshot.Entries[0].Free, "Fill uses displayed players; availability uses physical occupancy");
 Check(snapshot.ModeOrder.SequenceEqual(new[] { 0, 1, 2, 8, 9 }), "Old config and zero-player modes remain present");
-Check(BrowserModel.Snapshot(endpoints, results, true).ModeTotals[0] == 13, "CountBots true totals");
 var moreDm = (ServerQuery.QueryResult[])results.Clone();
 moreDm[1] = new ServerQuery.QueryResult(true, "de_mirage", 31, 32);
-var reordered = BrowserModel.Snapshot(endpoints, moreDm, false);
+var reordered = BrowserModel.Snapshot(endpoints, moreDm);
 Check(reordered.ModeOrder.SequenceEqual(new[] { 0, 8, 1, 2, 9 }), "All pinned, other tabs by online descending, stable ties");
 var free = BrowserModel.Page(snapshot, new BrowserSelection(FreeOnly: true));
 Check(free.Entries.Select(e => e.Endpoint.Index).SequenceEqual(new[] { 1, 4 }), "Free uses physical players, excludes offline and unknown capacity");
@@ -58,7 +60,7 @@ foreach (var (percent, tone) in new[] { (40, "Low"), (41, "Mid"), (75, "Mid"), (
     Check(entry.Percent == percent && entry.Tone == tone, $"Threshold {percent}");
 }
 Check(new BrowserEntry(Endpoint(0), new ServerQuery.QueryResult(true, "map", 255, 1), 255).Fill == "Pct100", "Overfull clipped");
-var numeric = BrowserModel.Snapshot(new[] { Endpoint(0, name: "Server #10"), Endpoint(1, name: "Server #2") }, new[] { results[0], results[0] }, true);
+var numeric = BrowserModel.Snapshot(new[] { Endpoint(0, name: "Server #10"), Endpoint(1, name: "Server #2") }, new[] { results[0], results[0] });
 Check(BrowserModel.Page(numeric, new BrowserSelection(Sort: "name", Ascending: true)).Entries[0].Endpoint.Index == 1, "Server names use numeric collation");
 Check(BrowserModel.MapClass("workshop/123/de_mirage") == "Map_de_mirage", "Workshop map allowlist");
 Check(BrowserModel.MapFileName(@"workshop\123\Aim_MyMap_V2") == "Aim_MyMap_V2", "Map file preserves casing and underscores");
@@ -122,6 +124,80 @@ try
 }
 finally { Directory.Delete(localeRoot, recursive: true); }
 
+// Read and write configurations with the same serializer settings as CounterStrikeSharp.
+var jsonOptions = new JsonSerializerOptions { WriteIndented = true, ReadCommentHandling = JsonCommentHandling.Skip };
+var tomlOptions = new TomlModelOptions { ConvertPropertyName = name => name };
+var legacyJson = """
+    {
+      "CountBots": true,
+      "Language": "ru",
+      "Servers": [
+        {"Name":"Public West","Address":"127.0.0.1","AliaseAdress":"west.example","Port":27023,"Mode":"mirage"},
+        {"Name":"Public East","Address":"127.0.0.2","AliaseAdress":"east.example","Port":27024}
+      ]
+    }
+    """;
+var legacyToml = """
+    CountBots = true
+    Language = "ru"
+
+    [[Servers]]
+    Name = "Public West"
+    Address = "127.0.0.1"
+    AliaseAdress = "west.example"
+    Port = 27023
+    Mode = "mirage"
+
+    [[Servers]]
+    Name = "Public East"
+    Address = "127.0.0.2"
+    AliaseAdress = "east.example"
+    Port = 27024
+    """;
+var expectedServers = new[]
+{
+    ("Public West", "127.0.0.1", "west.example", 27023, "mirage"),
+    ("Public East", "127.0.0.2", "east.example", 27024, "")
+};
+void CheckServerConfig(PluginConfig config, string stage)
+{
+    Check(!config.CountBots && config.Language == "ru", $"{stage}: legacy config loads and disables bot counts");
+    Check(config.Servers.Select(server => (server.Name, server.Address, server.AliaseAdress, server.Port, server.Mode))
+        .SequenceEqual(expectedServers), $"{stage}: config contains exactly the saved servers in order");
+}
+
+var jsonConfig = JsonSerializer.Deserialize<PluginConfig>(legacyJson, jsonOptions)!;
+CheckServerConfig(jsonConfig, "JSON first load");
+var tomlConfig = Toml.ToModel<PluginConfig>(legacyToml, options: tomlOptions);
+CheckServerConfig(tomlConfig, "TOML first load");
+
+for (var round = 1; round <= 2; round++)
+{
+    var savedJson = JsonSerializer.SerializeToElement(jsonConfig, jsonOptions);
+    Check(!savedJson.GetProperty("CountBots").GetBoolean(), "JSON saves CountBots as false");
+    jsonConfig = savedJson.Deserialize<PluginConfig>(jsonOptions)!;
+    CheckServerConfig(jsonConfig, $"JSON reload {round}");
+
+    var savedToml = Toml.FromModel(tomlConfig, tomlOptions);
+    Check(Toml.ToModel(savedToml)["CountBots"] is false, "TOML saves CountBots as false");
+    tomlConfig = Toml.ToModel<PluginConfig>(savedToml, options: tomlOptions);
+    CheckServerConfig(tomlConfig, $"TOML reload {round}");
+}
+
+var defaultPorts = new[] { 27015, 27016 };
+Check(JsonSerializer.Deserialize<PluginConfig>("{}", jsonOptions)!.Servers.Select(server => server.Port).SequenceEqual(defaultPorts),
+    "JSON without Servers keeps the example endpoints");
+Check(Toml.ToModel<PluginConfig>("", options: tomlOptions).Servers.Select(server => server.Port).SequenceEqual(defaultPorts),
+    "TOML without Servers keeps the example endpoints");
+var emptyJsonConfig = JsonSerializer.Deserialize<PluginConfig>("""{"Servers":[]}""", jsonOptions)!;
+Check(!emptyJsonConfig.Servers.Any() &&
+    !JsonSerializer.SerializeToElement(emptyJsonConfig, jsonOptions).Deserialize<PluginConfig>(jsonOptions)!.Servers.Any(),
+    "Explicitly empty JSON Servers stays empty after saving");
+var emptyTomlConfig = Toml.ToModel<PluginConfig>("Servers = []", options: tomlOptions);
+Check(!emptyTomlConfig.Servers.Any() &&
+    !Toml.ToModel<PluginConfig>(Toml.FromModel(emptyTomlConfig, tomlOptions), options: tomlOptions).Servers.Any(),
+    "Explicitly empty TOML Servers stays empty after saving");
+
 // Test the real UDP transport, including the challenge exchange, shared in-flight request,
 // positive TTL, zero TTL, timeouts, DNS failure and cancellation. The listener is loopback-only.
 await using (var fixture = new A2sFixture())
@@ -148,9 +224,35 @@ using (var silent = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
 }
 Check(!(await new ServerQuery(200, 0).QueryAsync("invalid-host.invalid", 27015, CancellationToken.None)).Ok, "DNS failure becomes offline");
 
+var english = new Localization(Path.Combine(AppContext.BaseDirectory, "lang"), "en");
+await using (var botsOnly = new A2sFixture(players: 14, maxPlayers: 16, bots: 14))
+await using (var mixed = new A2sFixture(players: 13, maxPlayers: 32, bots: 3))
+await using (var humansOnly = new A2sFixture(players: 11, maxPlayers: 32, bots: 0))
+{
+    var udpEndpoints = new[]
+    {
+        Endpoint(0, "dm") with { Port = botsOnly.Port },
+        Endpoint(1, "mirage") with { Port = mixed.Port },
+        Endpoint(2, "mirage") with { Port = humansOnly.Port }
+    };
+    var query = new ServerQuery(400, 0);
+    var udpResults = await Task.WhenAll(udpEndpoints.Select(e => query.QueryAsync(e.Address, e.Port, CancellationToken.None)));
+    Check(udpResults.All(r => r.Ok) && udpResults.Select(r => r.HumanPlayers).SequenceEqual(new[] { 0, 10, 11 }),
+        "Bot-only, mixed and human-only UDP results report human counts");
+    var udpSnapshot = BrowserModel.Snapshot(udpEndpoints, udpResults);
+    var list = BrowserRenderer.Render(new BrowserRequest(0, udpSnapshot, new BrowserSelection(), english, false, ""));
+    Check(list.Rows.Select(r => r.Endpoint.Index).SequenceEqual(new[] { 2, 1, 0 }), "HUD sorts by humans");
+    Check(list.Text["sb_count0"] == "11" && list.Text["sb_count1"] == "10" && list.Text["sb_count2"] == "0",
+        "HUD rows show human counts");
+    Check(list.Text["sb_mode_count0"] == "21" && list.Text["sb_mode_count1"] == "21" && list.Text["sb_mode_count2"] == "0",
+        "HUD totals exclude bots");
+    var detail = BrowserRenderer.Render(new BrowserRequest(1, udpSnapshot, new BrowserSelection(Selected: 0), english, false, ""));
+    Check(detail.Text["sb_players_value"] == "0 / 16", "HUD details show zero humans for bots-only server");
+    Check(detail.Text["sb_status_value"] == english.Format("Hud.FreeCount", 2), "HUD free slots use physical occupancy");
+}
+
 var completed = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
 var worker = new BrowserProjectionWorker(p => { if (p.Revision == 100) completed.TrySetResult(p.Revision); }, ex => completed.TrySetException(ex));
-var english = new Localization(Path.Combine(AppContext.BaseDirectory, "lang"), "en");
 for (var i = 1; i <= 100; i++) worker.Queue(new BrowserRequest(i, Snapshot(25), new BrowserSelection(Page: i % 5), english, false, ""));
 Check(await completed.Task.WaitAsync(TimeSpan.FromSeconds(5)) == 100, "Coalesced worker eventually delivers latest event");
 Console.WriteLine($"PASS: {assertions} assertions; real loopback UDP fixtures stopped.");
@@ -161,9 +263,16 @@ sealed class A2sFixture : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
     private int _requests;
+    private readonly byte[] _info;
     public int Requests => Volatile.Read(ref _requests);
     public int Port => ((IPEndPoint)_udp.Client.LocalEndPoint!).Port;
-    public A2sFixture() { _loop = Run(); }
+    public A2sFixture(byte players = 13, byte maxPlayers = 32, byte bots = 3)
+    {
+        _info = [255, 255, 255, 255, 0x49, 17,
+            .. Encoding.UTF8.GetBytes("Fixture\0workshop/123/de_mirage\0csgo\0Counter-Strike 2\0"),
+            0, 0, players, maxPlayers, bots];
+        _loop = Run();
+    }
     private async Task Run()
     {
         try
@@ -175,7 +284,7 @@ sealed class A2sFixture : IAsyncDisposable
                 await Task.Delay(10, _stop.Token);
                 byte[] answer = request.Buffer.Length < 29
                     ? [255, 255, 255, 255, 0x41, 1, 2, 3, 4]
-                    : [255, 255, 255, 255, 0x49, 17, .. Encoding.UTF8.GetBytes("Fixture\0workshop/123/de_mirage\0csgo\0Counter-Strike 2\0"), 0, 0, 13, 32, 3];
+                    : _info;
                 await _udp.SendAsync(answer, request.RemoteEndPoint, _stop.Token);
             }
         }
